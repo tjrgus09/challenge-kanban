@@ -315,6 +315,64 @@ header {
 
 .add-btn:hover { background: #6366f1; color: #fff; }
 
+/* ── 컬럼 추가 타일 / 컬럼 편집 ── */
+.add-col-tile {
+  flex: 0 0 200px; min-height: 80px;
+  border: 1px dashed #2e3248; border-radius: 14px;
+  background: transparent; color: #64748b;
+  font-size: 14px; font-weight: 600; font-family: inherit;
+  cursor: pointer; transition: all 0.15s;
+}
+.add-col-tile:hover { border-color: #6366f1; color: #a5b4fc; background: #1a1d27; }
+
+.btn-cols-edit {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 8px; border: 1px solid #2a2d3a;
+  background: #1a1d27; color: #94a3b8;
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: all 0.15s; font-family: inherit;
+}
+.btn-cols-edit:hover { border-color: #6366f1; color: #a5b4fc; }
+
+.col-edit-list { display: flex; flex-direction: column; gap: 8px; }
+.col-edit-row {
+  display: flex; align-items: center; gap: 6px;
+  background: #0f1117; border: 1px solid #2e3248;
+  border-radius: 10px; padding: 6px 8px;
+}
+.col-edit-row.deleting { border-style: dashed; opacity: 0.85; }
+.col-edit-row input[type="color"] {
+  width: 26px; height: 26px; padding: 0; border: none;
+  background: transparent; cursor: pointer; flex-shrink: 0;
+}
+.col-edit-row input[type="text"] {
+  flex: 1; min-width: 0; background: transparent; border: none;
+  color: #e2e8f0; font-size: 14px; padding: 6px 4px; outline: none; font-family: inherit;
+}
+.col-edit-row input[type="text"]:focus { border-bottom: 1px solid #6366f1; }
+.col-edit-count { font-size: 11px; color: #64748b; white-space: nowrap; }
+.col-edit-wide { font-size: 11px; color: #64748b; display: flex; align-items: center; gap: 3px; white-space: nowrap; cursor: pointer; }
+.col-edit-btn {
+  width: 26px; height: 26px; border-radius: 6px; border: none;
+  background: #2a2d3a; color: #94a3b8; cursor: pointer; font-size: 13px;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+}
+.col-edit-btn:hover:not(:disabled) { background: #363a50; color: #fff; }
+.col-edit-btn.del:hover:not(:disabled) { background: #ef4444; }
+.col-edit-btn:disabled { opacity: 0.3; cursor: default; }
+.col-edit-del-note { flex: 1; font-size: 12px; color: #f87171; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.col-edit-del-note select {
+  background: #1a1d27; color: #e2e8f0; border: 1px solid #2e3248;
+  border-radius: 6px; padding: 3px 6px; font-size: 12px; font-family: inherit;
+}
+.col-edit-add {
+  margin-top: 10px; width: 100%; padding: 9px; border-radius: 10px;
+  border: 1px dashed #2e3248; background: transparent; color: #94a3b8;
+  font-size: 13px; cursor: pointer; font-family: inherit;
+}
+.col-edit-add:hover { border-color: #6366f1; color: #a5b4fc; }
+.col-edit-hint { font-size: 12px; color: #64748b; margin: -10px 0 14px; line-height: 1.6; }
+
 .card-list { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
 .card-list.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
@@ -998,6 +1056,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); cur
       <span class="header-title" id="header-title">프로젝트를 선택하세요</span>
     </div>
     <div style="display:flex;align-items:center;gap:10px">
+      <button class="btn-cols-edit" id="btn-cols-edit" title="컬럼 추가·삭제·이름·순서 변경">⚙ 컬럼 편집</button>
       <button class="btn-archive-view" id="btn-archive-view">
         📦 아카이브 <span class="archive-count" id="archive-count">0</span>
       </button>
@@ -1139,6 +1198,21 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); cur
   </div>
 </div>
 
+<!-- 컬럼 편집 모달 -->
+<div class="modal-overlay" id="cols-modal">
+  <div class="modal" style="width:480px">
+    <h2>컬럼 편집</h2>
+    <div class="col-edit-hint">이름·색을 바꾸고 ↑↓로 순서를 정하세요. 카드가 있는 컬럼을 지우면 카드를 옮길 컬럼을 고를 수 있어요.</div>
+    <div class="col-edit-list" id="col-edit-list"></div>
+    <button class="col-edit-add" id="col-edit-add">+ 컬럼 추가</button>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="cols-modal-reset" style="margin-right:auto">기본값으로</button>
+      <button class="btn-cancel" id="cols-modal-cancel">취소</button>
+      <button class="btn-save"   id="cols-modal-save">저장</button>
+    </div>
+  </div>
+</div>
+
 <!-- 프로젝트 이름 모달 -->
 <div class="modal-overlay" id="proj-modal">
   <div class="modal" style="width:340px">
@@ -1183,15 +1257,39 @@ db.ref('.info/connected').on('value', snap => {
 });
 
 // ── Config ─────────────────────────────────────────────
-const COLUMNS = [
+// 프로젝트마다 컬럼을 바꿀 수 있음. 저장된 컬럼이 없으면 아래 기본 컬럼을 사용
+// 저장 위치: {base}/columns/{projId} = [{ id, label, color, wide }]
+const DEFAULT_COLUMNS = [
   { id: 'backlog',     label: '백로그', color: '#6366f1' },
   { id: 'waiting',    label: '대기중', color: '#f59e0b' },
-  { id: 'inprogress', label: '진행중', color: '#3b82f6' },
+  { id: 'inprogress', label: '진행중', color: '#3b82f6', wide: true },
   { id: 'testing',    label: '테스트/PR', color: '#a855f7' },
   { id: 'done',       label: '완료',   color: '#22c55e' },
   { id: 'hold',       label: 'Hold',   color: '#8b5cf6' },
   { id: 'drop',       label: 'Drop',   color: '#ef4444' },
 ];
+let COLUMNS = cloneCols(DEFAULT_COLUMNS);
+
+function cloneCols(cols) { return cols.map(c => ({ ...c })); }
+
+// 저장된 값 정리 (배열/객체 모두 허용, 잘못된 항목 제거)
+function sanitizeCols(raw) {
+  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? Object.values(raw) : []);
+  const seen = new Set();
+  const cols = arr.filter(c => c && c.id && !seen.has(c.id) && seen.add(c.id)).map(c => ({
+    id: String(c.id),
+    label: String(c.label || '이름 없음'),
+    color: /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : '#64748b',
+    wide: !!c.wide,
+  }));
+  return cols.length ? cols : cloneCols(DEFAULT_COLUMNS);
+}
+
+// 없는 컬럼을 가리키는 카드는 첫 컬럼에 보여줌 (다른 사람이 컬럼을 지운 경우 등)
+function normalizeTaskCols() {
+  const ids = new Set(COLUMNS.map(c => c.id));
+  tasks.forEach(t => { if (!ids.has(t.col)) t.col = COLUMNS[0].id; });
+}
 
 const PRIORITY_LABEL = { high: '높음', medium: '보통', low: '낮음' };
 
@@ -1249,6 +1347,9 @@ let currentUser       = null;
 let privateProjects   = {};
 let privateProjRef    = null;
 let currentDataPath   = null; // 현재 구독 중인 data 경로
+let currentColsPath   = null; // 현재 구독 중인 columns 경로
+let currentColsListener = null;
+let colsLoaded = false;       // 컬럼을 받기 전에는 카드 컬럼 보정/렌더를 하지 않음
 
 function isPrivate(id) { return !!privateProjects[id]; }
 function getProj(id)   { return projects[id] || privateProjects[id]; }
@@ -1345,6 +1446,9 @@ function selectProject(id) {
 
   currentProjId = id;
   currentDataPath = `${projBase(id)}/data/${id}`;
+  currentColsPath = `${projBase(id)}/columns/${id}`;
+  COLUMNS = cloneCols(DEFAULT_COLUMNS);
+  colsLoaded = false;
   sessionStorage.setItem('lastProjectId', id);
 
   const proj = getProj(id);
@@ -1366,10 +1470,21 @@ function selectProject(id) {
     } else {
       tasks = []; archived = []; nextId = 1; members = [];
     }
+    if (!colsLoaded) return; // 컬럼 수신 후 렌더
+    normalizeTaskCols();
     render();
     updateArchiveBadge();
   };
 
+  currentColsListener = function(snap) {
+    COLUMNS = sanitizeCols(snap.val());
+    colsLoaded = true;
+    normalizeTaskCols();
+    updateArchiveBadge();
+    render();
+  };
+
+  db.ref(currentColsPath).on('value', currentColsListener);
   db.ref(currentDataPath).on('value', currentListener);
   renderSidebar();
 }
@@ -1379,12 +1494,17 @@ function detachCurrentListener() {
     db.ref(currentDataPath).off('value', currentListener);
   }
   currentListener = null;
+  if (currentColsListener && currentColsPath) {
+    db.ref(currentColsPath).off('value', currentColsListener);
+  }
+  currentColsListener = null;
 }
 
 function showEmptyState() {
   detachCurrentListener();
   currentProjId = null;
   currentDataPath = null;
+  currentColsPath = null;
   tasks = []; archived = []; nextId = 1; members = [];
   document.getElementById('header-title').textContent = '프로젝트를 선택하세요';
   document.getElementById('header-dot').style.background = 'transparent';
@@ -1428,6 +1548,7 @@ function buildProjectItem(id, proj, priv) {
     }
     db.ref(`${base}/projects/${id}`).remove();
     db.ref(`${base}/data/${id}`).remove();
+    db.ref(`${base}/columns/${id}`).remove();
   });
 
   return item;
@@ -1613,7 +1734,7 @@ function render() {
 
   COLUMNS.forEach(col => {
     const colTasks = tasks.filter(t => t.col === col.id);
-    const isWide = col.id === 'inprogress';
+    const isWide = !!col.wide;
     const colEl = document.createElement('div');
     colEl.className = 'column' + (isWide ? ' wide' : '');
 
@@ -1621,12 +1742,12 @@ function render() {
       <div class="column-header">
         <div class="column-title-wrap">
           <span class="col-dot" style="background:${col.color}"></span>
-          <span class="column-title">${col.label}</span>
+          <span class="column-title">${escHtml(col.label)}</span>
           <span class="col-count">${colTasks.length}</span>
         </div>
         <button class="add-btn">+</button>
       </div>
-      <div class="card-list${isWide ? ' two-col' : ''}" data-col="${col.id}"></div>
+      <div class="card-list${isWide ? ' two-col' : ''}" data-col="${escHtml(col.id)}"></div>
     `;
 
     colEl.querySelector('.add-btn').addEventListener('click', () => openModal(null, col.id));
@@ -1672,6 +1793,12 @@ function render() {
 
     board.appendChild(colEl);
   });
+
+  const addTile = document.createElement('button');
+  addTile.className = 'add-col-tile';
+  addTile.textContent = '+ 컬럼 추가';
+  addTile.addEventListener('click', () => openColsModal(true));
+  board.appendChild(addTile);
 }
 
 function buildCard(task, rank) {
@@ -1877,7 +2004,7 @@ function openModal(id, colId) {
   document.getElementById('modal-title').textContent = id ? '태스크 수정' : '태스크 추가';
 
   const colSel = document.getElementById('field-col');
-  colSel.innerHTML = COLUMNS.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+  colSel.innerHTML = COLUMNS.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.label)}</option>`).join('');
 
   if (id) {
     const task = tasks.find(t => t.id === id);
@@ -2007,7 +2134,7 @@ function openDetailModal(taskId) {
   badgesEl.innerHTML = `
     ${task.urgent ? `<span class="urgent-badge">🚨 긴급</span>` : ''}
     ${task.priority ? `<span class="badge priority-${task.priority}">${PRIORITY_LABEL[task.priority]}</span>` : ''}
-    ${col ? `<span class="detail-col-badge"><span style="width:7px;height:7px;border-radius:50%;background:${col.color};display:inline-block"></span>${col.label}</span>` : ''}
+    ${col ? `<span class="detail-col-badge"><span style="width:7px;height:7px;border-radius:50%;background:${col.color};display:inline-block"></span>${escHtml(col.label)}</span>` : ''}
   `;
 
   // 본문 구성
@@ -2079,7 +2206,7 @@ function openDetailModal(taskId) {
       return `<span class="linked-chip" data-linked-id="${lid}" style="font-size:12px;padding:4px 10px">
         <span class="linked-chip-num">#${lRank}</span>
         <span class="linked-chip-title">${escHtml(lt.title)}</span>
-        ${lCol ? `<span style="color:#475569;font-size:10px">${lCol.label}</span>` : ''}
+        ${lCol ? `<span style="color:#475569;font-size:10px">${escHtml(lCol.label)}</span>` : ''}
       </span>`;
     }).filter(Boolean).join('');
     if (chipsHtml) {
@@ -2182,7 +2309,7 @@ function showLinkSuggestions(query) {
     return `<div class="link-suggestion-item" data-id="${t.id}">
       <span class="s-num">#${rank}</span>
       <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(t.title)}</span>
-      <span class="s-col">${colLabel}</span>
+      <span class="s-col">${escHtml(colLabel)}</span>
     </div>`;
   }).join('');
 
@@ -2207,6 +2334,150 @@ document.getElementById('field-link-input').addEventListener('keydown', e => {
 document.getElementById('field-link-input').addEventListener('blur', () => setTimeout(hideLinkSuggestions, 150));
 document.getElementById('link-wrap').addEventListener('click', () => document.getElementById('field-link-input').focus());
 
+// ── 컬럼 편집 ───────────────────────────────────────────
+// draftCols: 모달에서 편집 중인 컬럼 목록. 삭제 예정 컬럼은 _deleted + _moveTo(카드 옮길 컬럼)
+let draftCols = [];
+
+function openColsModal(addNew = false) {
+  if (!currentProjId || !colsLoaded) return;
+  draftCols = cloneCols(COLUMNS);
+  if (addNew) draftCols.push(newDraftCol());
+  renderColsModal();
+  document.getElementById('cols-modal').classList.add('open');
+  if (addNew) focusLastColInput();
+}
+
+function closeColsModal() {
+  document.getElementById('cols-modal').classList.remove('open');
+  draftCols = [];
+}
+
+function newDraftCol() {
+  const color = PROJECT_COLORS[draftCols.length % PROJECT_COLORS.length];
+  return { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), label: '', color, wide: false, _new: true };
+}
+
+function focusLastColInput() {
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('#col-edit-list input[type="text"]');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }, 50);
+}
+
+function colTaskCount(id) { return tasks.filter(t => t.col === id).length; }
+
+function renderColsModal() {
+  const list = document.getElementById('col-edit-list');
+  list.innerHTML = '';
+  const alive = draftCols.filter(c => !c._deleted);
+
+  draftCols.forEach((col, i) => {
+    const row = document.createElement('div');
+    row.className = 'col-edit-row' + (col._deleted ? ' deleting' : '');
+    const count = col._new ? 0 : colTaskCount(col.id);
+
+    if (col._deleted) {
+      const targets = alive.map(c => `<option value="${escHtml(c.id)}"${c.id === col._moveTo ? ' selected' : ''}>${escHtml(c.label || '(이름 없음)')}</option>`).join('');
+      row.innerHTML = `
+        <span class="col-dot" style="background:${col.color}"></span>
+        <div class="col-edit-del-note">
+          <span><b>${escHtml(col.label)}</b> 삭제 예정</span>
+          ${count ? `<span>· 카드 ${count}개 →</span><select>${targets}</select>` : ''}
+        </div>
+        <button class="col-edit-btn" title="삭제 취소">↩</button>
+      `;
+      const sel = row.querySelector('select');
+      if (sel) sel.addEventListener('change', () => { col._moveTo = sel.value; });
+      row.querySelector('.col-edit-btn').addEventListener('click', () => {
+        delete col._deleted; delete col._moveTo;
+        renderColsModal();
+      });
+    } else {
+      row.innerHTML = `
+        <input type="color" value="${col.color}" title="색상">
+        <input type="text" maxlength="30" placeholder="컬럼 이름">
+        ${count ? `<span class="col-edit-count">${count}개</span>` : ''}
+        <label class="col-edit-wide" title="넓게 (카드 2줄)"><input type="checkbox"${col.wide ? ' checked' : ''}>넓게</label>
+        <button class="col-edit-btn up" title="위로">↑</button>
+        <button class="col-edit-btn down" title="아래로">↓</button>
+        <button class="col-edit-btn del" title="삭제">🗑</button>
+      `;
+      const nameInput = row.querySelector('input[type="text"]');
+      nameInput.value = col.label;
+      nameInput.addEventListener('input', () => { col.label = nameInput.value; });
+      nameInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('cols-modal-save').click();
+      });
+      row.querySelector('input[type="color"]').addEventListener('input', e => { col.color = e.target.value; });
+      row.querySelector('.col-edit-wide input').addEventListener('change', e => { col.wide = e.target.checked; });
+
+      const up = row.querySelector('.up'), down = row.querySelector('.down'), del = row.querySelector('.del');
+      up.disabled = i === 0;
+      down.disabled = i === draftCols.length - 1;
+      del.disabled = alive.length <= 1;
+      up.addEventListener('click', () => { [draftCols[i - 1], draftCols[i]] = [draftCols[i], draftCols[i - 1]]; renderColsModal(); });
+      down.addEventListener('click', () => { [draftCols[i + 1], draftCols[i]] = [draftCols[i], draftCols[i + 1]]; renderColsModal(); });
+      del.addEventListener('click', () => {
+        if (col._new) { draftCols.splice(i, 1); renderColsModal(); return; }
+        col._deleted = true;
+        const firstOther = draftCols.find(c => c !== col && !c._deleted);
+        col._moveTo = firstOther && firstOther.id;
+        renderColsModal();
+      });
+    }
+    list.appendChild(row);
+  });
+}
+
+function saveColsModal() {
+  const alive = draftCols.filter(c => !c._deleted);
+  const empty = alive.find(c => !c.label.trim());
+  if (empty) {
+    alert('컬럼 이름을 입력해 주세요.');
+    return;
+  }
+  if (!alive.length) { alert('컬럼은 최소 1개 있어야 해요.'); return; }
+
+  // 삭제되는 컬럼의 카드를 선택한 컬럼으로 이동 (선택한 컬럼 맨 뒤에 붙음)
+  const aliveIds = new Set(alive.map(c => c.id));
+  let moved = false;
+  draftCols.filter(c => c._deleted).forEach(col => {
+    const target = aliveIds.has(col._moveTo) ? col._moveTo : alive[0].id;
+    const movingTasks = tasks.filter(t => t.col === col.id);
+    if (!movingTasks.length) return;
+    movingTasks.forEach(t => { t.col = target; });
+    tasks = [...tasks.filter(t => t.col !== target), ...tasks.filter(t => t.col === target && !movingTasks.includes(t)), ...movingTasks];
+    moved = true;
+  });
+
+  const cols = alive.map(c => ({ id: c.id, label: c.label.trim(), color: c.color, wide: !!c.wide }));
+  COLUMNS = cols;
+  if (moved) save();
+  db.ref(currentColsPath).set(cols);
+  closeColsModal();
+  render();
+}
+
+document.getElementById('btn-cols-edit').addEventListener('click', () => openColsModal());
+document.getElementById('col-edit-add').addEventListener('click', () => {
+  draftCols.push(newDraftCol());
+  renderColsModal();
+  focusLastColInput();
+});
+document.getElementById('cols-modal-cancel').addEventListener('click', closeColsModal);
+document.getElementById('cols-modal-save').addEventListener('click', saveColsModal);
+document.getElementById('cols-modal-reset').addEventListener('click', () => {
+  if (!confirm('기본 컬럼(백로그·대기중·진행중·테스트/PR·완료·Hold·Drop)으로 되돌릴까요?\n없어지는 컬럼의 카드는 백로그로 옮겨집니다.')) return;
+  const defIds = new Set(DEFAULT_COLUMNS.map(c => c.id));
+  const removed = draftCols.filter(c => !defIds.has(c.id) && !c._new);
+  removed.forEach(c => { c._deleted = true; c._moveTo = 'backlog'; });
+  draftCols = [...cloneCols(DEFAULT_COLUMNS), ...removed];
+  renderColsModal();
+});
+document.getElementById('cols-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('cols-modal')) closeColsModal();
+});
+
 // ── 아카이브 ────────────────────────────────────────────
 function archiveTask(id) {
   const task = tasks.find(t => t.id === id);
@@ -2220,7 +2491,7 @@ function restoreTask(id) {
   const item = archived.find(t => t.id === id);
   if (!item) return;
   const { archivedAt, ...task } = item;
-  task.col = 'done';
+  task.col = COLUMNS.some(c => c.id === 'done') ? 'done' : COLUMNS[COLUMNS.length - 1].id;
   tasks.push(task);
   archived = archived.filter(t => t.id !== id);
   save();
