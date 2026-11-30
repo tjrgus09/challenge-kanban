@@ -6,6 +6,7 @@
 <title>애디슨 칸반</title>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -153,6 +154,42 @@ body {
   color: #6366f1;
   background: rgba(99,102,241,0.06);
 }
+
+/* ── Private 칸반 ── */
+.private-section {
+  border-top: 1px solid #1e2130;
+  margin-top: 8px;
+  padding: 0 8px 4px;
+}
+.private-section .sidebar-section-label { padding: 14px 8px 8px; }
+.private-list { max-height: 30vh; overflow-y: auto; }
+.private-auth { padding: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.btn-login {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #2e3248;
+  background: #1a1d2b;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.15s;
+}
+.btn-login:hover { border-color: #6366f1; color: #e2e8f0; }
+.private-user {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11px; color: #64748b; padding: 2px 4px;
+}
+.private-user span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn-logout {
+  border: none; background: transparent; color: #64748b;
+  font-size: 11px; cursor: pointer; font-family: inherit; flex-shrink: 0;
+}
+.btn-logout:hover { color: #f87171; }
+.private-hint { font-size: 11px; color: #475569; line-height: 1.5; padding: 0 4px; }
+.lock-badge { font-size: 11px; flex-shrink: 0; }
 
 /* ── 메인 영역 ── */
 .main {
@@ -945,6 +982,11 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); cur
       <span>+</span> 새 프로젝트
     </button>
   </div>
+  <div class="private-section">
+    <div class="sidebar-section-label">🔒 Private (나만 보기)</div>
+    <div class="private-list" id="private-list"></div>
+    <div class="private-auth" id="private-auth"></div>
+  </div>
 </aside>
 
 <!-- 메인 -->
@@ -1196,11 +1238,28 @@ let placeholder      = null;
 
 // 프로젝트 편집 모달 상태
 let editingProjId = null;
+let creatingPrivate = false;
+
+// ── Private 칸반 상태 ───────────────────────────────────
+// 공개 프로젝트: kanban/projects, kanban/data
+// Private 칸반:  private/{로그인한 사람 uid}/projects, private/{uid}/data
+//   → Firebase 보안 규칙으로 본인만 읽고 쓸 수 있음
+let currentUser       = null;
+let privateProjects   = {};
+let privateProjRef    = null;
+let currentDataPath   = null; // 현재 구독 중인 data 경로
+
+function isPrivate(id) { return !!privateProjects[id]; }
+function getProj(id)   { return projects[id] || privateProjects[id]; }
+function projBase(id)  {
+  return isPrivate(id) ? `private/${currentUser.uid}` : 'kanban';
+}
 
 // ── Firebase 저장 ────────────────────────────────────────
 function save() {
   if (!currentProjId) return;
-  db.ref(`kanban/data/${currentProjId}`).set({ tasks, archived, nextId, members });
+  if (!currentDataPath) return;
+  db.ref(currentDataPath).set({ tasks, archived, nextId, members });
 }
 
 // ── 기존 데이터 마이그레이션 ─────────────────────────────
@@ -1260,7 +1319,7 @@ migrateIfNeeded().then(migratedId => {
       const lastId = sessionStorage.getItem('lastProjectId');
       const firstId = migratedId || Object.keys(projects)[0];
       const id = (lastId && projects[lastId]) ? lastId : firstId;
-      if (id) selectProject(id);
+      if (id && !currentProjId) selectProject(id); // private 칸반이 먼저 열렸으면 유지
     }
 
     renderSidebar();
@@ -1278,22 +1337,20 @@ migrateIfNeeded().then(migratedId => {
 
 // ── 프로젝트 선택 ────────────────────────────────────────
 function selectProject(id) {
-  if (!id || !projects[id]) return;
+  if (!id || !getProj(id)) return;
 
   // 이전 리스너 해제
-  if (currentListener) {
-    db.ref(`kanban/data/${currentProjId}`).off('value', currentListener);
-    currentListener = null;
-  }
+  detachCurrentListener();
 
   currentProjId = id;
+  currentDataPath = `${projBase(id)}/data/${id}`;
   sessionStorage.setItem('lastProjectId', id);
 
-  const proj = projects[id];
+  const proj = getProj(id);
   const color = projectColor(id);
 
   document.getElementById('header-dot').style.background = color;
-  document.getElementById('header-title').textContent = proj.name;
+  document.getElementById('header-title').textContent = (isPrivate(id) ? '🔒 ' : '') + proj.name;
   document.getElementById('empty-state').style.display = 'none';
   document.getElementById('board').style.display = 'flex';
 
@@ -1312,67 +1369,171 @@ function selectProject(id) {
     updateArchiveBadge();
   };
 
-  db.ref(`kanban/data/${id}`).on('value', currentListener);
+  db.ref(currentDataPath).on('value', currentListener);
   renderSidebar();
 }
 
+function detachCurrentListener() {
+  if (currentListener && currentDataPath) {
+    db.ref(currentDataPath).off('value', currentListener);
+  }
+  currentListener = null;
+}
+
+function showEmptyState() {
+  detachCurrentListener();
+  currentProjId = null;
+  currentDataPath = null;
+  tasks = []; archived = []; nextId = 1; members = [];
+  document.getElementById('header-title').textContent = '프로젝트를 선택하세요';
+  document.getElementById('header-dot').style.background = 'transparent';
+  document.getElementById('board').style.display = 'none';
+  document.getElementById('empty-state').style.display = 'flex';
+}
+
 // ── 사이드바 렌더 ────────────────────────────────────────
+function buildProjectItem(id, proj, priv) {
+  const color = projectColor(id);
+  const item = document.createElement('div');
+  item.className = 'project-item' + (id === currentProjId ? ' active' : '');
+  item.innerHTML = `
+    <span class="project-dot" style="background:${color}"></span>
+    <span class="project-name" title="${escHtml(proj.name)}">${escHtml(proj.name)}</span>
+    ${priv ? '<span class="lock-badge" title="나만 볼 수 있어요">🔒</span>' : ''}
+    <span class="project-actions">
+      <button class="btn-proj-edit" title="이름 변경">✏️</button>
+      <button class="btn-proj-del"  title="삭제">🗑</button>
+    </span>
+  `;
+
+  item.addEventListener('click', e => {
+    if (e.target.closest('.project-actions')) return;
+    selectProject(id);
+  });
+
+  item.querySelector('.btn-proj-edit').addEventListener('click', e => {
+    e.stopPropagation();
+    openProjModal(id);
+  });
+
+  item.querySelector('.btn-proj-del').addEventListener('click', e => {
+    e.stopPropagation();
+    if (!confirm(`"${proj.name}" 프로젝트를 삭제할까요?\n태스크도 모두 삭제됩니다.`)) return;
+    const base = projBase(id);
+    if (currentProjId === id) {
+      const remaining = Object.keys(projects).filter(k => k !== id);
+      if (remaining.length) selectProject(remaining[0]);
+      else showEmptyState();
+    }
+    db.ref(`${base}/projects/${id}`).remove();
+    db.ref(`${base}/data/${id}`).remove();
+  });
+
+  return item;
+}
+
+function sortedEntries(obj) {
+  return Object.entries(obj).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0));
+}
+
 function renderSidebar() {
   const list = document.getElementById('project-list');
   list.innerHTML = '';
+  sortedEntries(projects).forEach(([id, proj]) => list.appendChild(buildProjectItem(id, proj, false)));
 
-  Object.entries(projects)
-    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0))
-    .forEach(([id, proj]) => {
-      const color = projectColor(id);
-      const item = document.createElement('div');
-      item.className = 'project-item' + (id === currentProjId ? ' active' : '');
-      item.innerHTML = `
-        <span class="project-dot" style="background:${color}"></span>
-        <span class="project-name" title="${escHtml(proj.name)}">${escHtml(proj.name)}</span>
-        <span class="project-actions">
-          <button class="btn-proj-edit" title="이름 변경">✏️</button>
-          <button class="btn-proj-del"  title="삭제">🗑</button>
-        </span>
-      `;
-
-      item.addEventListener('click', e => {
-        if (e.target.closest('.project-actions')) return;
-        selectProject(id);
-      });
-
-      item.querySelector('.btn-proj-edit').addEventListener('click', e => {
-        e.stopPropagation();
-        openProjModal(id);
-      });
-
-      item.querySelector('.btn-proj-del').addEventListener('click', e => {
-        e.stopPropagation();
-        if (!confirm(`"${proj.name}" 프로젝트를 삭제할까요?\n태스크도 모두 삭제됩니다.`)) return;
-        db.ref(`kanban/projects/${id}`).remove();
-        db.ref(`kanban/data/${id}`).remove();
-        if (currentProjId === id) {
-          const remaining = Object.keys(projects).filter(k => k !== id);
-          if (remaining.length) selectProject(remaining[0]);
-          else {
-            currentProjId = null;
-            document.getElementById('header-title').textContent = '프로젝트를 선택하세요';
-            document.getElementById('header-dot').style.background = 'transparent';
-            document.getElementById('board').style.display = 'none';
-            document.getElementById('empty-state').style.display = 'flex';
-          }
-        }
-      });
-
-      list.appendChild(item);
-    });
+  const plist = document.getElementById('private-list');
+  plist.innerHTML = '';
+  if (currentUser) {
+    sortedEntries(privateProjects).forEach(([id, proj]) => plist.appendChild(buildProjectItem(id, proj, true)));
+  }
+  renderPrivateAuth();
 }
 
+function renderPrivateAuth() {
+  const box = document.getElementById('private-auth');
+  if (!currentUser) {
+    box.innerHTML = `
+      <div class="private-hint">Google 로그인하면 나만 보고 쓸 수 있는 칸반을 만들 수 있어요.</div>
+      <button class="btn-login" id="btn-login">Google로 로그인</button>
+    `;
+    box.querySelector('#btn-login').addEventListener('click', login);
+    return;
+  }
+  box.innerHTML = `
+    <button class="btn-new-project" id="btn-new-private"><span>+</span> 새 private 칸반</button>
+    <div class="private-user">
+      <span title="${escHtml(currentUser.email || '')}">${escHtml(currentUser.email || currentUser.displayName || '')}</span>
+      <button class="btn-logout" id="btn-logout">로그아웃</button>
+    </div>
+  `;
+  box.querySelector('#btn-new-private').addEventListener('click', () => openProjModal(null, true));
+  box.querySelector('#btn-logout').addEventListener('click', logout);
+}
+
+// ── 로그인 / Private 칸반 구독 ─────────────────────────────
+const auth = firebase.auth();
+
+function login() {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).catch(err => {
+    if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') return;
+    alert('로그인 실패: ' + err.message);
+  });
+}
+
+function logout() {
+  auth.signOut();
+}
+
+auth.onAuthStateChanged(user => {
+  // 이전 사용자 구독 해제
+  if (privateProjRef) { privateProjRef.off(); privateProjRef = null; }
+
+  // 로그아웃(또는 다른 계정) 시 열려 있던 private 칸반 닫기
+  if (currentProjId && isPrivate(currentProjId)) {
+    const firstPublic = sortedEntries(projects)[0];
+    privateProjects = {};
+    if (firstPublic) selectProject(firstPublic[0]);
+    else showEmptyState();
+  }
+  privateProjects = {};
+  currentUser = user;
+
+  if (user) {
+    let firstPrivateLoad = true;
+    privateProjRef = db.ref(`private/${user.uid}/projects`);
+    privateProjRef.on('value', snap => {
+      privateProjects = snap.val() || {};
+      // 마지막으로 보던 게 private 칸반이었으면 다시 열기
+      if (firstPrivateLoad) {
+        firstPrivateLoad = false;
+        const lastId = sessionStorage.getItem('lastProjectId');
+        if (lastId && privateProjects[lastId] && currentProjId !== lastId) selectProject(lastId);
+      }
+      // 보던 private 칸반이 삭제된 경우
+      if (currentProjId && !getProj(currentProjId)) {
+        const firstPublic = sortedEntries(projects)[0];
+        if (firstPublic) selectProject(firstPublic[0]); else showEmptyState();
+      }
+      if (currentProjId && isPrivate(currentProjId)) {
+        document.getElementById('header-title').textContent = '🔒 ' + getProj(currentProjId).name;
+      }
+      renderSidebar();
+    }, err => {
+      console.error('private 칸반 읽기 실패:', err);
+      alert('Private 칸반을 불러오지 못했어요. Firebase 보안 규칙을 확인해 주세요.\n' + err.message);
+    });
+  }
+  renderSidebar();
+});
+
 // ── 프로젝트 모달 ────────────────────────────────────────
-function openProjModal(id = null) {
+function openProjModal(id = null, priv = false) {
   editingProjId = id;
-  document.getElementById('proj-modal-title').textContent = id ? '프로젝트 이름 변경' : '새 프로젝트';
-  document.getElementById('field-proj-name').value = id ? projects[id].name : '';
+  creatingPrivate = !id && priv;
+  document.getElementById('proj-modal-title').textContent =
+    id ? '프로젝트 이름 변경' : (priv ? '🔒 새 private 칸반 (나만 보기)' : '새 프로젝트');
+  document.getElementById('field-proj-name').value = id ? getProj(id).name : '';
   document.getElementById('proj-modal').classList.add('open');
   setTimeout(() => document.getElementById('field-proj-name').focus(), 50);
 }
@@ -1380,6 +1541,7 @@ function openProjModal(id = null) {
 function closeProjModal() {
   document.getElementById('proj-modal').classList.remove('open');
   editingProjId = null;
+  creatingPrivate = false;
 }
 
 document.getElementById('btn-new-project').addEventListener('click', () => openProjModal());
@@ -1393,10 +1555,16 @@ document.getElementById('proj-modal-save').addEventListener('click', () => {
   if (!name) { document.getElementById('field-proj-name').focus(); return; }
 
   if (editingProjId) {
-    db.ref(`kanban/projects/${editingProjId}/name`).set(name);
+    db.ref(`${projBase(editingProjId)}/projects/${editingProjId}/name`).set(name);
     if (currentProjId === editingProjId) {
-      document.getElementById('header-title').textContent = name;
+      document.getElementById('header-title').textContent = (isPrivate(editingProjId) ? '🔒 ' : '') + name;
     }
+  } else if (creatingPrivate) {
+    if (!currentUser) { alert('먼저 Google로 로그인해 주세요.'); return; }
+    const newRef = db.ref(`private/${currentUser.uid}/projects`).push();
+    privateProjects[newRef.key] = { name, createdAt: Date.now() };
+    newRef.set(privateProjects[newRef.key]);
+    selectProject(newRef.key);
   } else {
     const newRef = db.ref('kanban/projects').push();
     newRef.set({ name, createdAt: Date.now() });
