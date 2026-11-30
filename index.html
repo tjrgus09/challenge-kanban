@@ -1,0 +1,2130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>애디슨 칸반</title>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #0f1117;
+  color: #e2e8f0;
+  height: 100vh;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ── 로딩 ── */
+.loading {
+  position: fixed; inset: 0;
+  background: #0f1117;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px;
+  font-size: 14px; color: #64748b;
+  z-index: 999;
+}
+.spinner {
+  width: 32px; height: 32px;
+  border: 3px solid #2a2d3a;
+  border-top-color: #6366f1;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── 사이드바 ── */
+.sidebar {
+  width: 220px;
+  flex-shrink: 0;
+  background: #13151f;
+  border-right: 1px solid #1e2130;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 0 16px;
+}
+
+.sidebar-logo {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f1f5f9;
+  padding: 0 16px 20px;
+  border-bottom: 1px solid #1e2130;
+  letter-spacing: -0.3px;
+}
+
+.sidebar-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 16px 16px 8px;
+}
+
+.project-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px;
+}
+
+.project-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+  position: relative;
+  group: true;
+}
+
+.project-item:hover { background: #1e2130; }
+.project-item.active { background: #1e2338; }
+
+.project-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.project-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #94a3b8;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.15s;
+}
+
+.project-item.active .project-name { color: #e2e8f0; font-weight: 600; }
+
+.project-actions {
+  display: none;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.project-item:hover .project-actions { display: flex; }
+
+.project-actions button {
+  width: 20px; height: 20px;
+  border-radius: 4px; border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 11px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+
+.project-actions button:hover { background: #2a2d3a; color: #e2e8f0; }
+.project-actions .btn-proj-del:hover { color: #f87171; }
+
+.sidebar-footer {
+  padding: 12px 8px 0;
+  border-top: 1px solid #1e2130;
+  margin-top: 8px;
+}
+
+.btn-new-project {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px dashed #2e3248;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+  transition: all 0.15s;
+  font-family: inherit;
+}
+
+.btn-new-project:hover {
+  border-color: #6366f1;
+  color: #6366f1;
+  background: rgba(99,102,241,0.06);
+}
+
+/* ── 메인 영역 ── */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #1e2130;
+  flex-shrink: 0;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header-project-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+}
+
+.header-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #f1f5f9;
+  letter-spacing: -0.3px;
+}
+
+.conn-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  padding: 5px 10px; border-radius: 20px;
+  background: #1a1d27; border: 1px solid #2a2d3a;
+  transition: all 0.3s;
+}
+
+.conn-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #64748b;
+  transition: background 0.3s;
+}
+
+.conn-badge.online  { border-color: #14532d; color: #4ade80; }
+.conn-badge.online  .conn-dot { background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+.conn-badge.offline { border-color: #450a0a; color: #f87171; }
+.conn-badge.offline .conn-dot { background: #f87171; }
+
+/* 프로젝트 없을 때 빈 상태 */
+.empty-state {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 12px;
+  color: #475569;
+}
+
+.empty-state p { font-size: 14px; }
+.empty-state span { font-size: 36px; }
+
+/* ── 보드 ── */
+.board-wrap {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.board {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  min-height: 100%;
+}
+
+/* ── 컬럼 ── */
+.column {
+  flex: 0 0 270px;
+  background: #1a1d27;
+  border-radius: 14px;
+  padding: 14px;
+  min-height: 200px;
+  border: 1px solid #2a2d3a;
+  transition: border-color 0.2s;
+}
+.column.wide { flex: 0 0 558px; }
+
+.column.drag-over { border-color: #6366f1; background: #1e2133; }
+
+.column-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.column-title-wrap { display: flex; align-items: center; gap: 8px; }
+
+.col-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+.column-title {
+  font-size: 13px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.6px;
+  color: #94a3b8;
+}
+
+.col-count {
+  font-size: 12px; background: #2a2d3a; color: #64748b;
+  border-radius: 20px; padding: 2px 8px; font-weight: 600;
+}
+
+.add-btn {
+  width: 28px; height: 28px; border-radius: 8px; border: none;
+  background: #2a2d3a; color: #64748b; font-size: 18px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s; line-height: 1;
+}
+
+.add-btn:hover { background: #6366f1; color: #fff; }
+
+.card-list { display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+.card-list.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* ── 카드 ── */
+.card {
+  background: #22263a; border: 1px solid #2e3248;
+  border-radius: 10px; padding: 12px;
+  cursor: grab;
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+  position: relative;
+}
+
+.card:active { cursor: grabbing; }
+.card.dragging { opacity: 0.4; transform: scale(0.97); }
+.card:hover { border-color: #4a4f6a; box-shadow: 0 4px 16px rgba(0,0,0,0.35); }
+.card.overdue { border-left: 3px solid #ef4444; }
+
+.card-title {
+  font-size: 14px; font-weight: 500; color: #e2e8f0;
+  line-height: 1.45; word-break: break-word; padding-right: 48px;
+  display: flex; align-items: baseline; gap: 6px;
+}
+
+.card-rank {
+  flex-shrink: 0;
+  font-size: 11px; font-weight: 700;
+  color: #c4cbff;
+  background: #3d3f6b;
+  border-radius: 5px;
+  padding: 1px 6px;
+  letter-spacing: 0.3px;
+}
+
+.card-desc {
+  font-size: 12px; color: #64748b;
+  margin-top: 6px; line-height: 1.5; word-break: break-word;
+}
+
+.card-meta { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+
+.badge { font-size: 11px; font-weight: 600; border-radius: 6px; padding: 2px 7px; }
+.priority-high   { background: #3d1515; color: #f87171; }
+.priority-medium { background: #2d2415; color: #fbbf24; }
+.priority-low    { background: #162014; color: #4ade80; }
+
+.card-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 10px; gap: 6px;
+}
+
+.assignee-list { display: flex; align-items: center; }
+
+.avatar {
+  width: 24px; height: 24px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700; color: #fff;
+  border: 2px solid #22263a; margin-right: -6px;
+  flex-shrink: 0; text-transform: uppercase;
+}
+
+.date-chip {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 500; color: #64748b;
+  background: #1a1d27; border-radius: 6px;
+  padding: 3px 7px; white-space: nowrap; margin-left: auto;
+}
+
+.date-chip.overdue-chip { color: #f87171; background: #2d1515; }
+.date-chip.soon-chip    { color: #fbbf24; background: #2d2415; }
+
+.card-actions {
+  position: absolute; top: 8px; right: 8px;
+  display: none; gap: 4px;
+}
+
+.card:hover .card-actions { display: flex; }
+
+.card-actions button {
+  width: 24px; height: 24px; border-radius: 6px; border: none;
+  cursor: pointer; font-size: 13px;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+
+.btn-edit { background: #2a2d3a; color: #94a3b8; }
+.btn-edit:hover { background: #6366f1; color: #fff; }
+.btn-del  { background: #2a2d3a; color: #94a3b8; }
+.btn-del:hover  { background: #ef4444; color: #fff; }
+.btn-archive { background: #2a2d3a; color: #94a3b8; }
+.btn-archive:hover { background: #d97706; color: #fff; }
+
+/* ── 아카이브 버튼 (헤더) ── */
+.btn-archive-view {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 8px; border: 1px solid #2a2d3a;
+  background: #1a1d27; color: #94a3b8;
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: all 0.15s; font-family: inherit;
+}
+.btn-archive-view:hover { border-color: #d97706; color: #fbbf24; }
+
+.archive-count {
+  background: #d97706; color: #fff;
+  font-size: 11px; font-weight: 700;
+  border-radius: 10px; padding: 1px 6px;
+  display: none;
+}
+.archive-count.visible { display: inline; }
+
+/* ── 아카이브 드로어 ── */
+.drawer-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.5); z-index: 200;
+  backdrop-filter: blur(2px);
+}
+.drawer-overlay.open { display: block; }
+
+.drawer {
+  position: fixed; top: 0; right: -480px; bottom: 0;
+  width: 460px; max-width: 95vw;
+  background: #13151f; border-left: 1px solid #2a2d3a;
+  display: flex; flex-direction: column;
+  transition: right 0.3s cubic-bezier(0.4,0,0.2,1);
+  z-index: 201;
+}
+.drawer-overlay.open .drawer { right: 0; }
+
+.drawer-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid #1e2130;
+  flex-shrink: 0;
+}
+
+.drawer-title {
+  font-size: 16px; font-weight: 700; color: #f1f5f9;
+  display: flex; align-items: center; gap: 8px;
+}
+
+.drawer-subtitle {
+  font-size: 12px; color: #475569; margin-top: 2px;
+}
+
+.drawer-close {
+  width: 32px; height: 32px; border-radius: 8px; border: none;
+  background: #2a2d3a; color: #94a3b8;
+  font-size: 18px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.drawer-close:hover { background: #363a50; color: #e2e8f0; }
+
+.drawer-body {
+  flex: 1; overflow-y: auto; padding: 16px 20px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+
+.drawer-empty {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 10px; color: #475569;
+}
+.drawer-empty span { font-size: 32px; }
+.drawer-empty p { font-size: 13px; }
+
+/* 아카이브 카드 */
+.archive-card {
+  background: #1a1d27; border: 1px solid #2e3248;
+  border-radius: 10px; padding: 12px;
+  position: relative;
+}
+
+.archive-card-header {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+}
+
+.archive-card-title {
+  font-size: 14px; font-weight: 500; color: #94a3b8;
+  line-height: 1.45; word-break: break-word; flex: 1;
+}
+
+.btn-restore {
+  flex-shrink: 0;
+  padding: 5px 10px; border-radius: 6px; border: 1px solid #2e3248;
+  background: #1e2338; color: #6366f1;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all 0.15s; font-family: inherit; white-space: nowrap;
+}
+.btn-restore:hover { background: #6366f1; color: #fff; border-color: #6366f1; }
+
+.archive-card-desc {
+  font-size: 12px; color: #475569;
+  margin-top: 6px; line-height: 1.5;
+}
+
+.archive-card-meta {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 10px; flex-wrap: wrap; gap: 6px;
+}
+
+.archive-date {
+  font-size: 11px; color: #475569;
+}
+
+/* ── 연관 티켓 ── */
+.linked-tickets {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  margin-top: 8px;
+}
+
+.linked-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #1e2338; border: 1px solid #3d3f6b;
+  border-radius: 6px; padding: 3px 8px;
+  font-size: 11px; font-weight: 500; color: #a5b4fc;
+  cursor: pointer; transition: all 0.15s;
+  max-width: 160px;
+}
+
+.linked-chip:hover { background: #2d3060; border-color: #6366f1; color: #c4cbff; }
+
+.linked-chip-num {
+  font-weight: 700; color: #6366f1; flex-shrink: 0;
+}
+
+.linked-chip-title {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 하이라이트 애니메이션 */
+@keyframes highlight-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(99,102,241,0.7); border-color: #6366f1; }
+  70%  { box-shadow: 0 0 0 8px rgba(99,102,241,0); border-color: #6366f1; }
+  100% { box-shadow: 0 0 0 0 rgba(99,102,241,0); }
+}
+
+.card.highlighted {
+  animation: highlight-pulse 1s ease-out 2;
+  border-color: #6366f1;
+}
+
+/* 연관 티켓 검색 - 모달 */
+.link-input-wrap {
+  background: #0f1117; border: 1px solid #2e3248;
+  border-radius: 8px; padding: 6px 8px;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  align-items: center; transition: border-color 0.15s;
+  cursor: text; min-height: 42px;
+}
+
+.link-input-wrap:focus-within { border-color: #6366f1; }
+
+.link-tag {
+  display: flex; align-items: center; gap: 5px;
+  background: #1e2338; border: 1px solid #3d3f6b;
+  border-radius: 6px; padding: 3px 8px 3px 6px;
+  font-size: 12px; color: #a5b4fc;
+}
+
+.link-tag .tag-num { font-weight: 700; color: #6366f1; }
+
+.link-tag .tag-remove {
+  cursor: pointer; color: #64748b;
+  font-size: 14px; line-height: 1; margin-left: 2px;
+}
+
+.link-tag .tag-remove:hover { color: #ef4444; }
+
+.link-input-wrap input[type="text"] {
+  border: none; background: transparent;
+  padding: 3px 4px; font-size: 13px; color: #e2e8f0;
+  outline: none; min-width: 140px; flex: 1;
+}
+
+.link-suggestion-box {
+  position: absolute; background: #1e2133;
+  border: 1px solid #2e3248; border-radius: 8px;
+  margin-top: 4px; overflow: hidden;
+  z-index: 200; min-width: 240px; max-height: 200px; overflow-y: auto;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.link-suggestion-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; cursor: pointer;
+  font-size: 13px; color: #e2e8f0;
+  transition: background 0.1s;
+}
+
+.link-suggestion-item:hover { background: #2a2d3a; }
+
+.link-suggestion-item .s-num {
+  font-size: 11px; font-weight: 700; color: #6366f1;
+  background: #1e2338; border-radius: 4px; padding: 1px 5px; flex-shrink: 0;
+}
+
+.link-suggestion-item .s-col {
+  font-size: 11px; color: #475569; flex-shrink: 0;
+}
+
+/* ── 모달 ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,0.65); z-index: 100;
+  align-items: center; justify-content: center;
+  backdrop-filter: blur(2px);
+}
+
+.modal-overlay.open { display: flex; }
+
+.modal {
+  background: #1a1d27; border: 1px solid #2e3248;
+  border-radius: 16px; padding: 28px;
+  width: 440px; max-width: 95vw;
+  max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+}
+
+.modal h2 { font-size: 16px; font-weight: 700; color: #f1f5f9; margin-bottom: 20px; }
+
+.form-group { margin-bottom: 14px; }
+
+.form-group label {
+  display: block; font-size: 12px; font-weight: 600;
+  color: #64748b; text-transform: uppercase;
+  letter-spacing: 0.5px; margin-bottom: 6px;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+  width: 100%; background: #0f1117;
+  border: 1px solid #2e3248; border-radius: 8px;
+  color: #e2e8f0; font-size: 14px;
+  padding: 9px 12px; outline: none;
+  transition: border-color 0.15s;
+  font-family: inherit; resize: none;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus { border-color: #6366f1; }
+
+.form-group select option { background: #1a1d27; }
+
+.date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+.assignee-input-wrap {
+  background: #0f1117; border: 1px solid #2e3248;
+  border-radius: 8px; padding: 6px 8px;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  align-items: center; transition: border-color 0.15s;
+  cursor: text; min-height: 42px;
+}
+
+.assignee-input-wrap:focus-within { border-color: #6366f1; }
+
+.assignee-tag {
+  display: flex; align-items: center; gap: 5px;
+  background: #2a2d3a; border-radius: 20px;
+  padding: 3px 8px 3px 6px; font-size: 12px; color: #e2e8f0;
+}
+
+.assignee-tag .tag-avatar {
+  width: 18px; height: 18px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700; color: #fff;
+  flex-shrink: 0; text-transform: uppercase;
+}
+
+.assignee-tag .tag-remove {
+  cursor: pointer; color: #64748b;
+  font-size: 14px; line-height: 1; margin-left: 2px;
+}
+
+.assignee-tag .tag-remove:hover { color: #ef4444; }
+
+.assignee-input-wrap input[type="text"] {
+  border: none; background: transparent;
+  padding: 3px 4px; font-size: 13px; color: #e2e8f0;
+  outline: none; min-width: 100px; flex: 1;
+}
+
+.suggestion-box {
+  position: absolute; background: #1e2133;
+  border: 1px solid #2e3248; border-radius: 8px;
+  margin-top: 4px; overflow: hidden;
+  z-index: 200; min-width: 200px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.suggestion-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; cursor: pointer;
+  font-size: 13px; color: #e2e8f0;
+  transition: background 0.1s;
+}
+
+.suggestion-item:hover { background: #2a2d3a; }
+
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+.btn-cancel, .btn-save {
+  padding: 9px 18px; border-radius: 8px; border: none;
+  font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+}
+
+.btn-cancel { background: #2a2d3a; color: #94a3b8; }
+.btn-cancel:hover { background: #363a50; }
+.btn-save   { background: #6366f1; color: #fff; }
+.btn-save:hover { background: #4f52d9; }
+
+/* ── 긴급 상태 ── */
+.card.urgent {
+  border-color: #ef4444;
+  background: #221a1a;
+}
+.card.urgent:hover {
+  border-color: #f87171;
+  box-shadow: 0 4px 20px rgba(239,68,68,0.25);
+}
+
+.urgent-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #3d1515; color: #f87171;
+  font-size: 11px; font-weight: 700;
+  border-radius: 6px; padding: 2px 7px;
+  border: 1px solid rgba(239,68,68,0.5);
+  letter-spacing: 0.2px;
+  flex-shrink: 0;
+}
+
+/* 긴급 토글 */
+.toggle-wrap,
+.form-group .toggle-wrap {
+  display: flex; align-items: center; gap: 10px;
+  cursor: pointer; user-select: none;
+  font-size: 13px; font-weight: 500;
+  color: #94a3b8; text-transform: none;
+  letter-spacing: 0; margin-bottom: 0;
+}
+
+.toggle-wrap input[type="checkbox"] { display: none; }
+
+.toggle-slider {
+  position: relative; width: 40px; height: 22px;
+  background: #2a2d3a; border-radius: 11px;
+  border: 1px solid #3d3f6b;
+  transition: all 0.2s; flex-shrink: 0;
+}
+
+.toggle-slider::after {
+  content: '';
+  position: absolute; top: 2px; left: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #64748b; transition: all 0.2s;
+}
+
+.toggle-wrap input:checked + .toggle-slider {
+  background: #3d1515; border-color: #ef4444;
+}
+
+.toggle-wrap input:checked + .toggle-slider::after {
+  left: 20px; background: #ef4444;
+  box-shadow: 0 0 6px rgba(239,68,68,0.5);
+}
+
+.toggle-label {
+  font-size: 13px; color: #94a3b8; font-weight: 500;
+}
+
+.toggle-wrap:has(input:checked) .toggle-label {
+  color: #f87171; font-weight: 600;
+}
+
+.card-placeholder {
+  border: 2px dashed #6366f1; border-radius: 10px;
+  height: 60px; background: rgba(99,102,241,0.06);
+  grid-column: 1 / -1;
+}
+
+/* ── 참고 링크 ── */
+.ref-link-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+
+.ref-link-row:last-child { margin-bottom: 0; }
+
+.ref-link-num {
+  font-size: 11px; font-weight: 700; color: #475569;
+  flex-shrink: 0; width: 16px; text-align: center;
+}
+
+.ref-link-inputs {
+  flex: 1; display: flex; gap: 6px;
+}
+
+.ref-link-inputs input {
+  background: #0f1117; border: 1px solid #2e3248;
+  border-radius: 8px; color: #e2e8f0; font-size: 13px;
+  padding: 8px 10px; outline: none;
+  transition: border-color 0.15s; font-family: inherit;
+}
+
+.ref-link-inputs input:focus { border-color: #6366f1; }
+.ref-link-inputs .input-label { flex: 0 0 110px; }
+.ref-link-inputs .input-url   { flex: 1; }
+
+/* 카드에 표시되는 링크 칩 */
+.ref-links {
+  display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px;
+}
+
+.ref-link-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #1a1d27; border: 1px solid #2e3248;
+  border-radius: 6px; padding: 3px 8px;
+  font-size: 11px; font-weight: 500; color: #64748b;
+  cursor: pointer; text-decoration: none;
+  transition: all 0.15s; max-width: 160px;
+}
+
+.ref-link-chip:hover {
+  background: #1e2338; border-color: #6366f1; color: #a5b4fc;
+}
+
+.ref-link-chip-icon { flex-shrink: 0; font-size: 10px; }
+.ref-link-chip-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.form-divider { border: none; border-top: 1px solid #2e3248; margin: 16px 0; }
+
+::-webkit-scrollbar { height: 6px; width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #2e3248; border-radius: 3px; }
+
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); cursor: pointer; }
+
+/* ── 상세 모달 ── */
+.detail-modal {
+  background: #1a1d27; border: 1px solid #2e3248;
+  border-radius: 16px; padding: 0;
+  width: 520px; max-width: 95vw;
+  max-height: 90vh; overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+  display: flex; flex-direction: column;
+}
+
+.detail-header {
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid #2e3248;
+  flex-shrink: 0;
+}
+
+.detail-header-top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin-bottom: 10px;
+}
+
+.detail-title-wrap { display: flex; align-items: baseline; gap: 8px; flex: 1; }
+
+.detail-rank {
+  flex-shrink: 0; font-size: 12px; font-weight: 700;
+  color: #c4cbff; background: #3d3f6b;
+  border-radius: 5px; padding: 2px 7px;
+}
+
+.detail-title {
+  font-size: 18px; font-weight: 700; color: #f1f5f9;
+  line-height: 1.4; word-break: break-word;
+}
+
+.detail-close {
+  width: 32px; height: 32px; border-radius: 8px; border: none;
+  background: #2a2d3a; color: #94a3b8;
+  font-size: 18px; cursor: pointer; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.detail-close:hover { background: #363a50; color: #e2e8f0; }
+
+.detail-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.detail-col-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 600;
+  background: #22263a; border: 1px solid #2e3248;
+  border-radius: 6px; padding: 3px 8px; color: #94a3b8;
+}
+
+.detail-body {
+  flex: 1; overflow-y: auto; padding: 20px 24px;
+  display: flex; flex-direction: column; gap: 18px;
+}
+
+.detail-section { display: flex; flex-direction: column; gap: 6px; }
+
+.detail-label {
+  font-size: 11px; font-weight: 600; color: #475569;
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+
+.detail-desc {
+  font-size: 14px; color: #94a3b8; line-height: 1.7;
+  word-break: break-word; white-space: pre-wrap;
+  background: #131620; border-radius: 8px; padding: 12px;
+  border: 1px solid #2e3248;
+}
+
+.detail-assignees { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.detail-assignee-item {
+  display: flex; align-items: center; gap: 6px;
+  background: #22263a; border-radius: 20px; padding: 4px 10px 4px 4px;
+}
+
+.detail-assignee-item .avatar { margin-right: 0; border-color: #22263a; }
+
+.detail-assignee-name { font-size: 13px; color: #e2e8f0; font-weight: 500; }
+
+.detail-date-row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; color: #94a3b8;
+}
+
+.detail-date-val {
+  background: #131620; border: 1px solid #2e3248;
+  border-radius: 6px; padding: 5px 10px;
+  font-size: 13px; color: #94a3b8; font-weight: 500;
+}
+
+.detail-date-val.overdue-chip { color: #f87171; border-color: #3d1515; background: #1e0f0f; }
+.detail-date-val.soon-chip    { color: #fbbf24; border-color: #3d2d0a; background: #1e1a0a; }
+
+.detail-footer {
+  padding: 16px 24px;
+  border-top: 1px solid #2e3248;
+  display: flex; justify-content: flex-end; gap: 8px;
+  flex-shrink: 0;
+}
+
+.btn-detail-edit {
+  padding: 9px 18px; border-radius: 8px; border: none;
+  background: #6366f1; color: #fff;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: all 0.15s; font-family: inherit;
+}
+.btn-detail-edit:hover { background: #4f52d9; }
+
+.detail-divider { border: none; border-top: 1px solid #2e3248; margin: 0; }
+</style>
+</head>
+<body>
+
+<div class="loading" id="loading">
+  <div class="spinner"></div>
+  <span>Firebase 연결 중...</span>
+</div>
+
+<!-- 사이드바 -->
+<aside class="sidebar">
+  <div class="sidebar-logo">애디슨 칸반</div>
+  <div class="sidebar-section-label">프로젝트</div>
+  <div class="project-list" id="project-list"></div>
+  <div class="sidebar-footer">
+    <button class="btn-new-project" id="btn-new-project">
+      <span>+</span> 새 프로젝트
+    </button>
+  </div>
+</aside>
+
+<!-- 메인 -->
+<div class="main">
+  <header>
+    <div class="header-left">
+      <span class="header-project-dot" id="header-dot"></span>
+      <span class="header-title" id="header-title">프로젝트를 선택하세요</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px">
+      <button class="btn-archive-view" id="btn-archive-view">
+        📦 아카이브 <span class="archive-count" id="archive-count">0</span>
+      </button>
+      <div class="conn-badge" id="conn-badge">
+        <span class="conn-dot"></span>
+        <span id="conn-label">연결 중</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="board-wrap" id="board-wrap">
+    <div class="empty-state" id="empty-state">
+      <span>📋</span>
+      <p>왼쪽에서 프로젝트를 선택하거나 새로 만들어 주세요</p>
+    </div>
+    <div class="board" id="board" style="display:none"></div>
+  </div>
+</div>
+
+<!-- 태스크 모달 -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <h2 id="modal-title">태스크 추가</h2>
+    <div class="form-group">
+      <label>제목 *</label>
+      <input type="text" id="field-title" placeholder="태스크 제목을 입력하세요" />
+    </div>
+    <div class="form-group">
+      <label>설명</label>
+      <textarea id="field-desc" rows="10" placeholder="상세 설명 (선택)"></textarea>
+    </div>
+    <hr class="form-divider">
+    <div class="form-group" style="position:relative">
+      <label>담당자</label>
+      <div class="assignee-input-wrap" id="assignee-wrap">
+        <input type="text" id="field-assignee-input" placeholder="이름 입력 후 Enter" autocomplete="off" />
+      </div>
+      <div class="suggestion-box" id="suggestion-box" style="display:none"></div>
+    </div>
+    <div class="form-group">
+      <label>일정</label>
+      <div class="date-row">
+        <div>
+          <label style="font-size:11px;color:#475569;text-transform:none;letter-spacing:0;margin-bottom:4px;">시작일</label>
+          <input type="date" id="field-start" />
+        </div>
+        <div>
+          <label style="font-size:11px;color:#475569;text-transform:none;letter-spacing:0;margin-bottom:4px;">마감일</label>
+          <input type="date" id="field-due" />
+        </div>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>📎 참고 링크</label>
+      <div class="ref-link-row">
+        <span class="ref-link-num">1</span>
+        <div class="ref-link-inputs">
+          <input type="text" class="input-label" id="field-link1-label" placeholder="링크 이름" />
+          <input type="url"  class="input-url"  id="field-link1-url"   placeholder="https://" />
+        </div>
+      </div>
+      <div class="ref-link-row">
+        <span class="ref-link-num">2</span>
+        <div class="ref-link-inputs">
+          <input type="text" class="input-label" id="field-link2-label" placeholder="링크 이름" />
+          <input type="url"  class="input-url"  id="field-link2-url"   placeholder="https://" />
+        </div>
+      </div>
+    </div>
+    <div class="form-group" style="position:relative">
+      <label>🔗 연관 티켓</label>
+      <div class="link-input-wrap" id="link-wrap">
+        <input type="text" id="field-link-input" placeholder="티켓 제목 또는 번호 검색" autocomplete="off" />
+      </div>
+      <div class="link-suggestion-box" id="link-suggestion-box" style="display:none"></div>
+    </div>
+
+    <hr class="form-divider">
+    <div class="form-group">
+      <label>긴급 상태</label>
+      <label class="toggle-wrap">
+        <input type="checkbox" id="field-urgent">
+        <span class="toggle-slider"></span>
+        <span class="toggle-label">긴급 티켓으로 표시</span>
+      </label>
+    </div>
+    <div class="form-group">
+      <label>우선순위</label>
+      <select id="field-priority">
+        <option value="">없음</option>
+        <option value="high">높음</option>
+        <option value="medium">보통</option>
+        <option value="low">낮음</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>컬럼</label>
+      <select id="field-col"></select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="modal-cancel">취소</button>
+      <button class="btn-save"   id="modal-save">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 티켓 상세 모달 -->
+<div class="modal-overlay" id="detail-modal">
+  <div class="detail-modal">
+    <div class="detail-header">
+      <div class="detail-header-top">
+        <div class="detail-title-wrap">
+          <span class="detail-rank" id="detail-rank"></span>
+          <span class="detail-title" id="detail-title"></span>
+        </div>
+        <button class="detail-close" id="detail-close">×</button>
+      </div>
+      <div class="detail-badges" id="detail-badges"></div>
+    </div>
+    <div class="detail-body" id="detail-body"></div>
+    <div class="detail-footer">
+      <button class="btn-cancel" id="detail-cancel">닫기</button>
+      <button class="btn-detail-edit" id="detail-edit-btn">✏️ 수정</button>
+    </div>
+  </div>
+</div>
+
+<!-- 아카이브 드로어 -->
+<div class="drawer-overlay" id="drawer-overlay">
+  <div class="drawer" id="archive-drawer">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-title">📦 아카이브</div>
+        <div class="drawer-subtitle">완료된 티켓을 보관합니다</div>
+      </div>
+      <button class="drawer-close" id="drawer-close">×</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </div>
+</div>
+
+<!-- 프로젝트 이름 모달 -->
+<div class="modal-overlay" id="proj-modal">
+  <div class="modal" style="width:340px">
+    <h2 id="proj-modal-title">새 프로젝트</h2>
+    <div class="form-group">
+      <label>프로젝트 이름 *</label>
+      <input type="text" id="field-proj-name" placeholder="프로젝트 이름을 입력하세요" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="proj-modal-cancel">취소</button>
+      <button class="btn-save"   id="proj-modal-save">저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Firebase ────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyB61nE5FDLU3iEbWZ_FCFy7VFB2xn6EZEU",
+  authDomain: "nshtest-9d32d.firebaseapp.com",
+  databaseURL: "https://nshtest-9d32d.firebaseio.com",
+  projectId: "nshtest-9d32d",
+  storageBucket: "nshtest-9d32d.firebasestorage.app",
+  messagingSenderId: "890718870930",
+  appId: "1:890718870930:web:c24c769186e4b1a728754b"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ── 연결 상태 ─────────────────────────────────────────
+db.ref('.info/connected').on('value', snap => {
+  const badge = document.getElementById('conn-badge');
+  const label = document.getElementById('conn-label');
+  if (snap.val()) {
+    badge.className = 'conn-badge online';
+    label.textContent = '실시간 연결됨';
+  } else {
+    badge.className = 'conn-badge offline';
+    label.textContent = '연결 끊김';
+  }
+});
+
+// ── Config ─────────────────────────────────────────────
+const COLUMNS = [
+  { id: 'backlog',     label: '백로그', color: '#6366f1' },
+  { id: 'waiting',    label: '대기중', color: '#f59e0b' },
+  { id: 'inprogress', label: '진행중', color: '#3b82f6' },
+  { id: 'testing',    label: '테스트/PR', color: '#a855f7' },
+  { id: 'done',       label: '완료',   color: '#22c55e' },
+  { id: 'hold',       label: 'Hold',   color: '#8b5cf6' },
+  { id: 'drop',       label: 'Drop',   color: '#ef4444' },
+];
+
+const PRIORITY_LABEL = { high: '높음', medium: '보통', low: '낮음' };
+
+const PROJECT_COLORS = [
+  '#6366f1','#3b82f6','#10b981','#f59e0b',
+  '#ef4444','#8b5cf6','#ec4899','#14b8a6',
+];
+
+const AVATAR_COLORS = [
+  '#6366f1','#3b82f6','#10b981','#f59e0b',
+  '#ef4444','#8b5cf6','#ec4899','#14b8a6',
+];
+
+function projectColor(id) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) & 0xffffffff;
+  return PROJECT_COLORS[Math.abs(h) % PROJECT_COLORS.length];
+}
+
+function avatarColor(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) & 0xffffffff;
+  return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+}
+
+function initials(name) {
+  return name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2);
+}
+
+// ── 상태 ────────────────────────────────────────────────
+let projects        = {};   // { id: { name, createdAt } }
+let currentProjId   = null;
+let currentListener = null; // 현재 구독 해제용
+
+let tasks    = [];
+let archived = [];
+let nextId   = 1;
+let members  = [];
+
+let editingId        = null;
+let currentAssignees = [];
+let currentLinkedIds = [];
+let dragId           = null;
+let placeholder      = null;
+
+// 프로젝트 편집 모달 상태
+let editingProjId = null;
+
+// ── Firebase 저장 ────────────────────────────────────────
+function save() {
+  if (!currentProjId) return;
+  db.ref(`kanban/data/${currentProjId}`).set({ tasks, archived, nextId, members });
+}
+
+// ── 기존 데이터 마이그레이션 ─────────────────────────────
+async function migrateIfNeeded() {
+  const oldSnap = await db.ref('kanban/tasks').once('value');
+  if (!oldSnap.exists()) return; // 마이그레이션 불필요
+
+  const oldData = (await db.ref('kanban').once('value')).val();
+  if (!oldData || oldData.projects) return; // 이미 새 구조
+
+  // 기본 프로젝트 생성 후 기존 데이터 이동
+  const newRef = db.ref('kanban/projects').push();
+  await newRef.set({ name: '기본 프로젝트', createdAt: Date.now() });
+  await db.ref(`kanban/data/${newRef.key}`).set({
+    tasks:   oldData.tasks   || [],
+    nextId:  oldData.nextId  || 1,
+    members: oldData.members || [],
+  });
+
+  // 기존 루트 데이터 정리
+  await db.ref('kanban/tasks').remove();
+  await db.ref('kanban/nextId').remove();
+  await db.ref('kanban/members').remove();
+
+  console.log('마이그레이션 완료:', newRef.key);
+  return newRef.key;
+}
+
+// ── 프로젝트 목록 수신 ────────────────────────────────────
+let firstLoad = true;
+const loadingTimeout = setTimeout(() => {
+  if (firstLoad) {
+    document.getElementById('loading').innerHTML = `
+      <div style="text-align:center;padding:24px">
+        <div style="font-size:32px;margin-bottom:12px">⚠️</div>
+        <div style="font-size:15px;color:#f87171;font-weight:600;margin-bottom:8px">Firebase 연결 실패</div>
+        <div style="font-size:13px;color:#64748b;line-height:1.7">
+          Realtime Database가 활성화되지 않았거나<br>보안 규칙이 차단하고 있습니다.<br><br>
+          <strong style="color:#94a3b8">Firebase 콘솔 확인:</strong><br>
+          규칙 탭 → read/write를 <code style="color:#a5b4fc">true</code>로 설정
+        </div>
+      </div>
+    `;
+  }
+}, 10000);
+
+migrateIfNeeded().then(migratedId => {
+  db.ref('kanban/projects').on('value', snap => {
+    projects = snap.val() || {};
+
+    if (firstLoad) {
+      firstLoad = false;
+      clearTimeout(loadingTimeout);
+      document.getElementById('loading').style.display = 'none';
+
+      // 마이그레이션된 프로젝트 또는 마지막 사용 프로젝트 선택
+      const lastId = sessionStorage.getItem('lastProjectId');
+      const firstId = migratedId || Object.keys(projects)[0];
+      const id = (lastId && projects[lastId]) ? lastId : firstId;
+      if (id) selectProject(id);
+    }
+
+    renderSidebar();
+  }, err => {
+  clearTimeout(loadingTimeout);
+  document.getElementById('loading').innerHTML = `
+    <div style="text-align:center;padding:24px">
+      <div style="font-size:32px;margin-bottom:12px">⚠️</div>
+      <div style="font-size:15px;color:#f87171;font-weight:600;margin-bottom:8px">Firebase 오류</div>
+      <div style="font-size:13px;color:#64748b">${err.message}</div>
+    </div>
+  `;
+  });
+});
+
+// ── 프로젝트 선택 ────────────────────────────────────────
+function selectProject(id) {
+  if (!id || !projects[id]) return;
+
+  // 이전 리스너 해제
+  if (currentListener) {
+    db.ref(`kanban/data/${currentProjId}`).off('value', currentListener);
+    currentListener = null;
+  }
+
+  currentProjId = id;
+  sessionStorage.setItem('lastProjectId', id);
+
+  const proj = projects[id];
+  const color = projectColor(id);
+
+  document.getElementById('header-dot').style.background = color;
+  document.getElementById('header-title').textContent = proj.name;
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('board').style.display = 'flex';
+
+  // 새 리스너 등록
+  currentListener = function(snap) {
+    const data = snap.val();
+    if (data) {
+      tasks    = data.tasks    || [];
+      archived = data.archived || [];
+      nextId   = data.nextId   || 1;
+      members  = data.members  || [];
+    } else {
+      tasks = []; archived = []; nextId = 1; members = [];
+    }
+    render();
+    updateArchiveBadge();
+  };
+
+  db.ref(`kanban/data/${id}`).on('value', currentListener);
+  renderSidebar();
+}
+
+// ── 사이드바 렌더 ────────────────────────────────────────
+function renderSidebar() {
+  const list = document.getElementById('project-list');
+  list.innerHTML = '';
+
+  Object.entries(projects)
+    .sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0))
+    .forEach(([id, proj]) => {
+      const color = projectColor(id);
+      const item = document.createElement('div');
+      item.className = 'project-item' + (id === currentProjId ? ' active' : '');
+      item.innerHTML = `
+        <span class="project-dot" style="background:${color}"></span>
+        <span class="project-name" title="${escHtml(proj.name)}">${escHtml(proj.name)}</span>
+        <span class="project-actions">
+          <button class="btn-proj-edit" title="이름 변경">✏️</button>
+          <button class="btn-proj-del"  title="삭제">🗑</button>
+        </span>
+      `;
+
+      item.addEventListener('click', e => {
+        if (e.target.closest('.project-actions')) return;
+        selectProject(id);
+      });
+
+      item.querySelector('.btn-proj-edit').addEventListener('click', e => {
+        e.stopPropagation();
+        openProjModal(id);
+      });
+
+      item.querySelector('.btn-proj-del').addEventListener('click', e => {
+        e.stopPropagation();
+        if (!confirm(`"${proj.name}" 프로젝트를 삭제할까요?\n태스크도 모두 삭제됩니다.`)) return;
+        db.ref(`kanban/projects/${id}`).remove();
+        db.ref(`kanban/data/${id}`).remove();
+        if (currentProjId === id) {
+          const remaining = Object.keys(projects).filter(k => k !== id);
+          if (remaining.length) selectProject(remaining[0]);
+          else {
+            currentProjId = null;
+            document.getElementById('header-title').textContent = '프로젝트를 선택하세요';
+            document.getElementById('header-dot').style.background = 'transparent';
+            document.getElementById('board').style.display = 'none';
+            document.getElementById('empty-state').style.display = 'flex';
+          }
+        }
+      });
+
+      list.appendChild(item);
+    });
+}
+
+// ── 프로젝트 모달 ────────────────────────────────────────
+function openProjModal(id = null) {
+  editingProjId = id;
+  document.getElementById('proj-modal-title').textContent = id ? '프로젝트 이름 변경' : '새 프로젝트';
+  document.getElementById('field-proj-name').value = id ? projects[id].name : '';
+  document.getElementById('proj-modal').classList.add('open');
+  setTimeout(() => document.getElementById('field-proj-name').focus(), 50);
+}
+
+function closeProjModal() {
+  document.getElementById('proj-modal').classList.remove('open');
+  editingProjId = null;
+}
+
+document.getElementById('btn-new-project').addEventListener('click', () => openProjModal());
+document.getElementById('proj-modal-cancel').addEventListener('click', closeProjModal);
+document.getElementById('proj-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('proj-modal')) closeProjModal();
+});
+
+document.getElementById('proj-modal-save').addEventListener('click', () => {
+  const name = document.getElementById('field-proj-name').value.trim();
+  if (!name) { document.getElementById('field-proj-name').focus(); return; }
+
+  if (editingProjId) {
+    db.ref(`kanban/projects/${editingProjId}/name`).set(name);
+    if (currentProjId === editingProjId) {
+      document.getElementById('header-title').textContent = name;
+    }
+  } else {
+    const newRef = db.ref('kanban/projects').push();
+    newRef.set({ name, createdAt: Date.now() });
+    selectProject(newRef.key);
+  }
+
+  closeProjModal();
+});
+
+document.getElementById('field-proj-name').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('proj-modal-save').click();
+});
+
+// ── Date helpers ──────────────────────────────────────────
+function today() { return new Date().toISOString().slice(0, 10); }
+
+function dateStatus(due) {
+  if (!due) return 'none';
+  const now = today();
+  if (due < now) return 'overdue';
+  if ((new Date(due) - new Date(now)) / 86400000 <= 3) return 'soon';
+  return 'ok';
+}
+
+function fmtDate(d) {
+  if (!d) return '';
+  const [, m, day] = d.split('-');
+  return `${m}/${day}`;
+}
+
+// ── 보드 렌더 ─────────────────────────────────────────────
+function render() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+
+  COLUMNS.forEach(col => {
+    const colTasks = tasks.filter(t => t.col === col.id);
+    const isWide = col.id === 'inprogress';
+    const colEl = document.createElement('div');
+    colEl.className = 'column' + (isWide ? ' wide' : '');
+
+    colEl.innerHTML = `
+      <div class="column-header">
+        <div class="column-title-wrap">
+          <span class="col-dot" style="background:${col.color}"></span>
+          <span class="column-title">${col.label}</span>
+          <span class="col-count">${colTasks.length}</span>
+        </div>
+        <button class="add-btn">+</button>
+      </div>
+      <div class="card-list${isWide ? ' two-col' : ''}" data-col="${col.id}"></div>
+    `;
+
+    colEl.querySelector('.add-btn').addEventListener('click', () => openModal(null, col.id));
+
+    const list = colEl.querySelector('.card-list');
+    colTasks.forEach((task, idx) => list.appendChild(buildCard(task, idx + 1)));
+
+    colEl.addEventListener('dragover', e => {
+      e.preventDefault();
+      colEl.classList.add('drag-over');
+      if (placeholder && placeholder.parentNode !== list) list.appendChild(placeholder);
+      else if (!placeholder) {
+        placeholder = document.createElement('div');
+        placeholder.className = 'card-placeholder';
+        list.appendChild(placeholder);
+      }
+      const after = getDragAfterElement(list, e.clientY);
+      if (after == null) list.appendChild(placeholder);
+      else list.insertBefore(placeholder, after);
+    });
+
+    colEl.addEventListener('dragleave', e => {
+      if (!colEl.contains(e.relatedTarget)) colEl.classList.remove('drag-over');
+    });
+
+    colEl.addEventListener('drop', e => {
+      e.preventDefault();
+      colEl.classList.remove('drag-over');
+      if (dragId === null) return;
+      const task = tasks.find(t => t.id === dragId);
+      if (!task) return;
+      if (placeholder && placeholder.parentNode === list) {
+        const phIdx = [...list.children].indexOf(placeholder);
+        task.col = col.id;
+        const rest = tasks.filter(t => t.col === col.id && t.id !== dragId);
+        rest.splice(phIdx, 0, task);
+        tasks = [...tasks.filter(t => t.col !== col.id && t.id !== dragId), ...rest];
+      } else {
+        task.col = col.id;
+      }
+      save();
+    });
+
+    board.appendChild(colEl);
+  });
+}
+
+function buildCard(task, rank) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.dataset.id = task.id;
+  card.draggable = true;
+
+  const ds = dateStatus(task.due);
+  if (ds === 'overdue') card.classList.add('overdue');
+  if (task.urgent) card.classList.add('urgent');
+
+  const urgentBadge = task.urgent
+    ? `<span class="urgent-badge">🚨 긴급</span>` : '';
+
+  const priorityBadge = task.priority
+    ? `<span class="badge priority-${task.priority}">${PRIORITY_LABEL[task.priority]}</span>` : '';
+
+  const avatarHtml = (task.assignees || []).slice(0, 4).map(name =>
+    `<span class="avatar" style="background:${avatarColor(name)}" title="${escHtml(name)}">${escHtml(initials(name))}</span>`
+  ).join('');
+
+  let dateHtml = '';
+  if (task.due || task.start) {
+    let cls = 'date-chip' + (ds === 'overdue' ? ' overdue-chip' : ds === 'soon' ? ' soon-chip' : '');
+    const icon = ds === 'overdue' ? '⚠' : '📅';
+    const lbl = task.start && task.due ? `${fmtDate(task.start)} → ${fmtDate(task.due)}`
+              : task.due   ? `~ ${fmtDate(task.due)}`
+              : `${fmtDate(task.start)} ~`;
+    dateHtml = `<span class="${cls}">${icon} ${lbl}</span>`;
+  }
+
+  const archiveBtn = task.col === 'done'
+    ? `<button class="btn-archive" title="아카이브">📦</button>` : '';
+
+  // 참고 링크 칩
+  const refLinksHtml = (task.refLinks || []).map(l => {
+    const label = l.label || l.url;
+    let domain = '';
+    try { domain = new URL(l.url).hostname.replace('www.', ''); } catch(e) {}
+    return `<a class="ref-link-chip" href="${escHtml(l.url)}" target="_blank" rel="noopener" title="${escHtml(l.url)}">
+      <span class="ref-link-chip-icon">🔗</span>
+      <span class="ref-link-chip-label">${escHtml(label || domain)}</span>
+    </a>`;
+  }).join('');
+
+  // 연관 티켓 칩
+  const linkedIds = task.linkedIds || [];
+  const linkedChips = linkedIds.map(lid => {
+    const lt = tasks.find(t => t.id === lid);
+    if (!lt) return '';
+    const lRank = tasks.filter(t => t.col === lt.col).indexOf(lt) + 1;
+    const colLabel = COLUMNS.find(c => c.id === lt.col)?.label || '';
+    return `<span class="linked-chip" data-linked-id="${lid}">
+      <span class="linked-chip-num">#${lRank}</span>
+      <span class="linked-chip-title">${escHtml(lt.title)}</span>
+    </span>`;
+  }).join('');
+
+  card.innerHTML = `
+    <div class="card-actions">
+      <button class="btn-edit" title="수정">✏️</button>
+      ${archiveBtn}
+      <button class="btn-del"  title="삭제">🗑</button>
+    </div>
+    <div class="card-title"><span class="card-rank">${rank}</span>${escHtml(task.title)}</div>
+    ${task.desc ? `<div class="card-desc">${escHtml(task.desc)}</div>` : ''}
+    ${(urgentBadge || priorityBadge) ? `<div class="card-meta">${urgentBadge}${priorityBadge}</div>` : ''}
+    ${linkedChips ? `<div class="linked-tickets">🔗 ${linkedChips}</div>` : ''}
+    ${refLinksHtml ? `<div class="ref-links">${refLinksHtml}</div>` : ''}
+    ${(avatarHtml || dateHtml) ? `<div class="card-footer"><div class="assignee-list">${avatarHtml}</div>${dateHtml}</div>` : ''}
+  `;
+
+  card.querySelectorAll('.linked-chip').forEach(chip => {
+    chip.addEventListener('click', e => {
+      e.stopPropagation();
+      scrollToCard(parseInt(chip.dataset.linkedId));
+    });
+  });
+
+  card.querySelectorAll('.ref-link-chip').forEach(chip => {
+    chip.addEventListener('mousedown', e => e.stopPropagation());
+    chip.addEventListener('dragstart', e => e.preventDefault());
+  });
+
+  card.querySelector('.btn-edit').addEventListener('click', e => { e.stopPropagation(); openModal(task.id); });
+  if (task.col === 'done') {
+    card.querySelector('.btn-archive').addEventListener('click', e => {
+      e.stopPropagation();
+      archiveTask(task.id);
+    });
+  }
+  card.querySelector('.btn-del').addEventListener('click', e => {
+    e.stopPropagation();
+    if (confirm(`"${task.title}" 태스크를 삭제할까요?`)) {
+      tasks = tasks.filter(t => t.id !== task.id);
+      save();
+    }
+  });
+
+  // 드래그와 클릭 구분: mousedown 위치 기억 후 mouseup 시 이동 없으면 클릭으로 처리
+  let pointerDownX = 0, pointerDownY = 0;
+  card.addEventListener('mousedown', e => {
+    pointerDownX = e.clientX; pointerDownY = e.clientY;
+  });
+  card.addEventListener('click', e => {
+    if (e.target.closest('.card-actions')) return;
+    if (e.target.closest('.linked-chip')) return;
+    if (e.target.closest('.ref-link-chip')) return;
+    const dx = Math.abs(e.clientX - pointerDownX);
+    const dy = Math.abs(e.clientY - pointerDownY);
+    if (dx > 5 || dy > 5) return; // 드래그 후 mouseup → 무시
+    openDetailModal(task.id);
+  });
+
+  card.addEventListener('dragstart', e => {
+    dragId = task.id;
+    setTimeout(() => card.classList.add('dragging'), 0);
+    e.dataTransfer.effectAllowed = 'move';
+  });
+
+  card.addEventListener('dragend', () => {
+    card.classList.remove('dragging');
+    dragId = null;
+    if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
+    placeholder = null;
+    document.querySelectorAll('.column').forEach(c => c.classList.remove('drag-over'));
+  });
+
+  return card;
+}
+
+function getDragAfterElement(container, y) {
+  return [...container.querySelectorAll('.card:not(.dragging)')].reduce((closest, el) => {
+    const offset = y - el.getBoundingClientRect().top - el.getBoundingClientRect().height / 2;
+    if (offset < 0 && offset > closest.offset) return { offset, element: el };
+    return closest;
+  }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+// ── 담당자 태그 ──────────────────────────────────────────
+function renderTags() {
+  const wrap = document.getElementById('assignee-wrap');
+  const input = document.getElementById('field-assignee-input');
+  wrap.querySelectorAll('.assignee-tag').forEach(t => t.remove());
+  currentAssignees.forEach(name => {
+    const tag = document.createElement('div');
+    tag.className = 'assignee-tag';
+    tag.innerHTML = `
+      <span class="tag-avatar" style="background:${avatarColor(name)}">${escHtml(initials(name))}</span>
+      <span>${escHtml(name)}</span>
+      <span class="tag-remove">×</span>
+    `;
+    tag.querySelector('.tag-remove').addEventListener('click', () => {
+      currentAssignees = currentAssignees.filter(n => n !== name);
+      renderTags();
+    });
+    wrap.insertBefore(tag, input);
+  });
+}
+
+function addAssignee(name) {
+  name = name.trim();
+  if (!name || currentAssignees.includes(name)) return;
+  currentAssignees.push(name);
+  if (!members.includes(name)) members.push(name);
+  renderTags();
+  document.getElementById('field-assignee-input').value = '';
+  hideSuggestions();
+}
+
+function showSuggestions(query) {
+  const box = document.getElementById('suggestion-box');
+  const matches = members.filter(m => m.toLowerCase().includes(query.toLowerCase()) && !currentAssignees.includes(m));
+  if (!matches.length || !query) { hideSuggestions(); return; }
+  box.innerHTML = matches.map(m =>
+    `<div class="suggestion-item" data-name="${escHtml(m)}">
+      <span class="avatar" style="background:${avatarColor(m)};width:20px;height:20px;font-size:9px;border:none;margin-right:0">${escHtml(initials(m))}</span>
+      ${escHtml(m)}
+    </div>`
+  ).join('');
+  box.querySelectorAll('.suggestion-item').forEach(item => {
+    item.addEventListener('mousedown', e => { e.preventDefault(); addAssignee(item.dataset.name); });
+  });
+  box.style.display = 'block';
+}
+
+function hideSuggestions() { document.getElementById('suggestion-box').style.display = 'none'; }
+
+document.getElementById('field-assignee-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addAssignee(e.target.value); }
+  else if (e.key === 'Backspace' && !e.target.value && currentAssignees.length) {
+    currentAssignees.pop(); renderTags();
+  }
+});
+document.getElementById('field-assignee-input').addEventListener('input', e => showSuggestions(e.target.value));
+document.getElementById('field-assignee-input').addEventListener('blur', () => setTimeout(hideSuggestions, 150));
+document.getElementById('assignee-wrap').addEventListener('click', () => document.getElementById('field-assignee-input').focus());
+
+// ── 태스크 모달 ───────────────────────────────────────────
+function openModal(id, colId) {
+  editingId = id ?? null;
+  document.getElementById('modal-title').textContent = id ? '태스크 수정' : '태스크 추가';
+
+  const colSel = document.getElementById('field-col');
+  colSel.innerHTML = COLUMNS.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+
+  if (id) {
+    const task = tasks.find(t => t.id === id);
+    document.getElementById('field-title').value    = task.title;
+    document.getElementById('field-desc').value     = task.desc || '';
+    document.getElementById('field-urgent').checked = task.urgent || false;
+    document.getElementById('field-priority').value = task.priority || '';
+    document.getElementById('field-start').value    = task.start || '';
+    document.getElementById('field-due').value      = task.due   || '';
+    colSel.value = task.col;
+    currentAssignees = [...(task.assignees || [])];
+    currentLinkedIds = [...(task.linkedIds || [])];
+    const rl = task.refLinks || [];
+    document.getElementById('field-link1-label').value = rl[0]?.label || '';
+    document.getElementById('field-link1-url').value   = rl[0]?.url   || '';
+    document.getElementById('field-link2-label').value = rl[1]?.label || '';
+    document.getElementById('field-link2-url').value   = rl[1]?.url   || '';
+  } else {
+    document.getElementById('field-title').value    = '';
+    document.getElementById('field-desc').value     = '';
+    document.getElementById('field-urgent').checked = false;
+    document.getElementById('field-priority').value = '';
+    document.getElementById('field-start').value    = '';
+    document.getElementById('field-due').value      = '';
+    document.getElementById('field-link1-label').value = '';
+    document.getElementById('field-link1-url').value   = '';
+    document.getElementById('field-link2-label').value = '';
+    document.getElementById('field-link2-url').value   = '';
+    colSel.value = colId || COLUMNS[0].id;
+    currentAssignees = [];
+    currentLinkedIds = [];
+  }
+
+  renderTags();
+  renderLinkTags();
+  document.getElementById('modal').classList.add('open');
+  document.getElementById('field-title').focus();
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+  editingId = null; currentAssignees = []; currentLinkedIds = [];
+  hideSuggestions();
+  hideLinkSuggestions();
+}
+
+document.getElementById('modal-cancel').addEventListener('click', closeModal);
+document.getElementById('modal').addEventListener('click', e => { if (e.target === document.getElementById('modal')) closeModal(); });
+
+document.getElementById('modal-save').addEventListener('click', () => {
+  const pending = document.getElementById('field-assignee-input').value.trim();
+  if (pending) addAssignee(pending);
+
+  const title    = document.getElementById('field-title').value.trim();
+  const desc     = document.getElementById('field-desc').value.trim();
+  const urgent   = document.getElementById('field-urgent').checked;
+  const priority = document.getElementById('field-priority').value;
+  const col      = document.getElementById('field-col').value;
+  const start    = document.getElementById('field-start').value;
+  const due      = document.getElementById('field-due').value;
+  const refLinks = [
+    { label: document.getElementById('field-link1-label').value.trim(), url: document.getElementById('field-link1-url').value.trim() },
+    { label: document.getElementById('field-link2-label').value.trim(), url: document.getElementById('field-link2-url').value.trim() },
+  ].filter(l => l.url);
+
+  if (!title) { document.getElementById('field-title').focus(); return; }
+
+  const newLinkedIds = [...currentLinkedIds];
+
+  if (editingId !== null) {
+    const task = tasks.find(t => t.id === editingId);
+    const oldLinkedIds = task.linkedIds || [];
+
+    // 제거된 링크: 상대방에서도 제거
+    oldLinkedIds.filter(id => !newLinkedIds.includes(id)).forEach(rid => {
+      const rt = tasks.find(t => t.id === rid);
+      if (rt) rt.linkedIds = (rt.linkedIds || []).filter(id => id !== editingId);
+    });
+
+    // 새로 추가된 링크: 상대방에도 추가
+    newLinkedIds.filter(id => !oldLinkedIds.includes(id)).forEach(rid => {
+      const rt = tasks.find(t => t.id === rid);
+      if (rt && !(rt.linkedIds || []).includes(editingId)) {
+        rt.linkedIds = [...(rt.linkedIds || []), editingId];
+      }
+    });
+
+    Object.assign(task, { title, desc, urgent, priority, col, start, due, assignees: [...currentAssignees], linkedIds: newLinkedIds, refLinks });
+  } else {
+    const newId = nextId++;
+    // 새 태스크 - 연결 대상에도 추가
+    newLinkedIds.forEach(rid => {
+      const rt = tasks.find(t => t.id === rid);
+      if (rt && !(rt.linkedIds || []).includes(newId)) {
+        rt.linkedIds = [...(rt.linkedIds || []), newId];
+      }
+    });
+    tasks.push({ id: newId, title, desc, urgent, priority, col, start, due, assignees: [...currentAssignees], linkedIds: newLinkedIds, refLinks });
+  }
+
+  save();
+  closeModal();
+});
+
+document.getElementById('field-title').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('modal-save').click();
+});
+
+// ── 티켓 상세 모달 ───────────────────────────────────────
+let detailTaskId = null;
+
+function openDetailModal(taskId) {
+  const task = tasks.find(t => t.id === taskId);
+  if (!task) return;
+  detailTaskId = taskId;
+
+  const rank = tasks.filter(t => t.col === task.col).indexOf(task) + 1;
+  const col  = COLUMNS.find(c => c.id === task.col);
+  const ds   = dateStatus(task.due);
+
+  // 헤더
+  document.getElementById('detail-rank').textContent = rank;
+  document.getElementById('detail-title').textContent = task.title;
+
+  // 뱃지 (긴급 / 우선순위 / 컬럼)
+  const badgesEl = document.getElementById('detail-badges');
+  badgesEl.innerHTML = `
+    ${task.urgent ? `<span class="urgent-badge">🚨 긴급</span>` : ''}
+    ${task.priority ? `<span class="badge priority-${task.priority}">${PRIORITY_LABEL[task.priority]}</span>` : ''}
+    ${col ? `<span class="detail-col-badge"><span style="width:7px;height:7px;border-radius:50%;background:${col.color};display:inline-block"></span>${col.label}</span>` : ''}
+  `;
+
+  // 본문 구성
+  const body = document.getElementById('detail-body');
+  body.innerHTML = '';
+
+  // 설명
+  if (task.desc) {
+    body.innerHTML += `
+      <div class="detail-section">
+        <div class="detail-label">설명</div>
+        <div class="detail-desc">${escHtml(task.desc)}</div>
+      </div>`;
+  }
+
+  // 담당자
+  if ((task.assignees || []).length) {
+    const assigneeHtml = task.assignees.map(name => `
+      <div class="detail-assignee-item">
+        <span class="avatar" style="background:${avatarColor(name)}">${escHtml(initials(name))}</span>
+        <span class="detail-assignee-name">${escHtml(name)}</span>
+      </div>`).join('');
+    body.innerHTML += `
+      <div class="detail-section">
+        <div class="detail-label">담당자</div>
+        <div class="detail-assignees">${assigneeHtml}</div>
+      </div>`;
+  }
+
+  // 일정
+  if (task.start || task.due) {
+    const dueCls = ds === 'overdue' ? ' overdue-chip' : ds === 'soon' ? ' soon-chip' : '';
+    const dateRow = `
+      ${task.start ? `<span class="detail-date-val">📅 시작 ${task.start}</span>` : ''}
+      ${task.start && task.due ? `<span style="color:#475569">→</span>` : ''}
+      ${task.due   ? `<span class="detail-date-val${dueCls}">${ds === 'overdue' ? '⚠' : '📅'} 마감 ${task.due}</span>` : ''}
+    `;
+    body.innerHTML += `
+      <div class="detail-section">
+        <div class="detail-label">일정</div>
+        <div class="detail-date-row">${dateRow}</div>
+      </div>`;
+  }
+
+  // 참고 링크
+  if ((task.refLinks || []).length) {
+    const linksHtml = task.refLinks.map(l => {
+      const label = l.label || l.url;
+      return `<a class="ref-link-chip" href="${escHtml(l.url)}" target="_blank" rel="noopener" style="font-size:12px;padding:5px 10px">
+        <span class="ref-link-chip-icon">🔗</span>
+        <span class="ref-link-chip-label" style="max-width:300px">${escHtml(label)}</span>
+      </a>`;
+    }).join('');
+    body.innerHTML += `
+      <div class="detail-section">
+        <div class="detail-label">참고 링크</div>
+        <div class="ref-links">${linksHtml}</div>
+      </div>`;
+  }
+
+  // 연관 티켓
+  const linkedIds = task.linkedIds || [];
+  if (linkedIds.length) {
+    const chipsHtml = linkedIds.map(lid => {
+      const lt = tasks.find(t => t.id === lid);
+      if (!lt) return '';
+      const lRank = tasks.filter(t => t.col === lt.col).indexOf(lt) + 1;
+      const lCol  = COLUMNS.find(c => c.id === lt.col);
+      return `<span class="linked-chip" data-linked-id="${lid}" style="font-size:12px;padding:4px 10px">
+        <span class="linked-chip-num">#${lRank}</span>
+        <span class="linked-chip-title">${escHtml(lt.title)}</span>
+        ${lCol ? `<span style="color:#475569;font-size:10px">${lCol.label}</span>` : ''}
+      </span>`;
+    }).filter(Boolean).join('');
+    if (chipsHtml) {
+      body.innerHTML += `
+        <div class="detail-section">
+          <div class="detail-label">연관 티켓</div>
+          <div class="linked-tickets">${chipsHtml}</div>
+        </div>`;
+    }
+  }
+
+  // 연관 티켓 칩 클릭
+  body.querySelectorAll('.linked-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      closeDetailModal();
+      scrollToCard(parseInt(chip.dataset.linkedId));
+    });
+  });
+
+  // 수정 버튼
+  document.getElementById('detail-edit-btn').onclick = () => {
+    closeDetailModal();
+    openModal(taskId);
+  };
+
+  document.getElementById('detail-modal').classList.add('open');
+}
+
+function closeDetailModal() {
+  document.getElementById('detail-modal').classList.remove('open');
+  detailTaskId = null;
+}
+
+document.getElementById('detail-close').addEventListener('click', closeDetailModal);
+document.getElementById('detail-cancel').addEventListener('click', closeDetailModal);
+document.getElementById('detail-modal').addEventListener('click', e => {
+  if (e.target === document.getElementById('detail-modal')) closeDetailModal();
+});
+
+// ── 카드 스크롤 & 하이라이트 ─────────────────────────────
+function scrollToCard(taskId) {
+  const card = document.querySelector(`.card[data-id="${taskId}"]`);
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.classList.remove('highlighted');
+  void card.offsetWidth; // reflow
+  card.classList.add('highlighted');
+  card.addEventListener('animationend', () => card.classList.remove('highlighted'), { once: true });
+}
+
+// ── 연관 티켓 태그 입력 ──────────────────────────────────
+function renderLinkTags() {
+  const wrap = document.getElementById('link-wrap');
+  const input = document.getElementById('field-link-input');
+  wrap.querySelectorAll('.link-tag').forEach(t => t.remove());
+
+  currentLinkedIds.forEach(lid => {
+    const lt = tasks.find(t => t.id === lid);
+    if (!lt) return;
+    const lRank = tasks.filter(t => t.col === lt.col).indexOf(lt) + 1;
+    const tag = document.createElement('div');
+    tag.className = 'link-tag';
+    tag.innerHTML = `
+      <span class="tag-num">#${lRank}</span>
+      <span style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(lt.title)}</span>
+      <span class="tag-remove">×</span>
+    `;
+    tag.querySelector('.tag-remove').addEventListener('click', () => {
+      currentLinkedIds = currentLinkedIds.filter(id => id !== lid);
+      renderLinkTags();
+    });
+    wrap.insertBefore(tag, input);
+  });
+}
+
+function addLinkedTask(taskId) {
+  if (currentLinkedIds.includes(taskId)) return;
+  if (editingId !== null && taskId === editingId) return; // 자기 자신 제외
+  currentLinkedIds.push(taskId);
+  renderLinkTags();
+  document.getElementById('field-link-input').value = '';
+  hideLinkSuggestions();
+}
+
+function showLinkSuggestions(query) {
+  const box = document.getElementById('link-suggestion-box');
+  const q = query.toLowerCase();
+  const matches = tasks.filter(t => {
+    if (t.id === editingId) return false;
+    if (currentLinkedIds.includes(t.id)) return false;
+    const rank = tasks.filter(x => x.col === t.col).indexOf(t) + 1;
+    return t.title.toLowerCase().includes(q) || String(rank).includes(q);
+  }).slice(0, 8);
+
+  if (!matches.length || !query) { hideLinkSuggestions(); return; }
+
+  box.innerHTML = matches.map(t => {
+    const rank = tasks.filter(x => x.col === t.col).indexOf(t) + 1;
+    const colLabel = COLUMNS.find(c => c.id === t.col)?.label || '';
+    return `<div class="link-suggestion-item" data-id="${t.id}">
+      <span class="s-num">#${rank}</span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(t.title)}</span>
+      <span class="s-col">${colLabel}</span>
+    </div>`;
+  }).join('');
+
+  box.querySelectorAll('.link-suggestion-item').forEach(item => {
+    item.addEventListener('mousedown', e => {
+      e.preventDefault();
+      addLinkedTask(parseInt(item.dataset.id));
+    });
+  });
+
+  box.style.display = 'block';
+}
+
+function hideLinkSuggestions() {
+  document.getElementById('link-suggestion-box').style.display = 'none';
+}
+
+document.getElementById('field-link-input').addEventListener('input', e => showLinkSuggestions(e.target.value));
+document.getElementById('field-link-input').addEventListener('keydown', e => {
+  if (e.key === 'Escape') hideLinkSuggestions();
+});
+document.getElementById('field-link-input').addEventListener('blur', () => setTimeout(hideLinkSuggestions, 150));
+document.getElementById('link-wrap').addEventListener('click', () => document.getElementById('field-link-input').focus());
+
+// ── 아카이브 ────────────────────────────────────────────
+function archiveTask(id) {
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+  archived.unshift({ ...task, archivedAt: Date.now() });
+  tasks = tasks.filter(t => t.id !== id);
+  save();
+}
+
+function restoreTask(id) {
+  const item = archived.find(t => t.id === id);
+  if (!item) return;
+  const { archivedAt, ...task } = item;
+  task.col = 'done';
+  tasks.push(task);
+  archived = archived.filter(t => t.id !== id);
+  save();
+  renderArchiveDrawer();
+}
+
+function updateArchiveBadge() {
+  const badge = document.getElementById('archive-count');
+  if (archived.length > 0) {
+    badge.textContent = archived.length;
+    badge.classList.add('visible');
+  } else {
+    badge.classList.remove('visible');
+  }
+}
+
+function openArchiveDrawer() {
+  renderArchiveDrawer();
+  document.getElementById('drawer-overlay').classList.add('open');
+}
+
+function closeArchiveDrawer() {
+  document.getElementById('drawer-overlay').classList.remove('open');
+}
+
+function renderArchiveDrawer() {
+  const body = document.getElementById('drawer-body');
+  body.innerHTML = '';
+
+  if (!archived.length) {
+    body.innerHTML = `
+      <div class="drawer-empty">
+        <span>📭</span>
+        <p>아카이브된 티켓이 없습니다</p>
+      </div>`;
+    return;
+  }
+
+  archived.forEach(task => {
+    const card = document.createElement('div');
+    card.className = 'archive-card';
+
+    const avatarHtml = (task.assignees || []).slice(0, 4).map(name =>
+      `<span class="avatar" style="background:${avatarColor(name)};border-color:#1a1d27" title="${escHtml(name)}">${escHtml(initials(name))}</span>`
+    ).join('');
+
+    const archivedDate = task.archivedAt
+      ? new Date(task.archivedAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })
+      : '';
+
+    const priorityBadge = task.priority
+      ? `<span class="badge priority-${task.priority}">${PRIORITY_LABEL[task.priority]}</span>` : '';
+
+    card.innerHTML = `
+      <div class="archive-card-header">
+        <div class="archive-card-title">${escHtml(task.title)}</div>
+        <button class="btn-restore" data-id="${task.id}">↩ 복구</button>
+      </div>
+      ${task.desc ? `<div class="archive-card-desc">${escHtml(task.desc)}</div>` : ''}
+      <div class="archive-card-meta">
+        <div style="display:flex;align-items:center;gap:6px">
+          ${priorityBadge}
+          <div class="assignee-list">${avatarHtml}</div>
+        </div>
+        ${archivedDate ? `<span class="archive-date">📦 ${archivedDate} 보관</span>` : ''}
+      </div>
+    `;
+
+    card.querySelector('.btn-restore').addEventListener('click', () => restoreTask(task.id));
+    body.appendChild(card);
+  });
+}
+
+document.getElementById('btn-archive-view').addEventListener('click', openArchiveDrawer);
+document.getElementById('drawer-close').addEventListener('click', closeArchiveDrawer);
+document.getElementById('drawer-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('drawer-overlay')) closeArchiveDrawer();
+});
+
+// ── Util ────────────────────────────────────────────────
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>
