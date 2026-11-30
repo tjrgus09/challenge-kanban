@@ -156,6 +156,7 @@ body {
 }
 
 /* ── Private 칸반 ── */
+.private-section.hidden { display: none; }
 .private-section {
   border-top: 1px solid #1e2130;
   margin-top: 8px;
@@ -982,7 +983,7 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.6); cur
       <span>+</span> 새 프로젝트
     </button>
   </div>
-  <div class="private-section">
+  <div class="private-section hidden" id="private-section">
     <div class="sidebar-section-label">🔒 Private (나만 보기)</div>
     <div class="private-list" id="private-list"></div>
     <div class="private-auth" id="private-auth"></div>
@@ -1449,11 +1450,19 @@ function renderSidebar() {
   renderPrivateAuth();
 }
 
+// Private 영역은 주소 끝에 #private 를 붙여 들어오거나(예: challenge-kanban.vercel.app/#private)
+// 이미 로그인한 상태일 때만 보여요. 다른 사람에게는 로그인 버튼도 보이지 않아요.
+function privateAreaVisible() {
+  return !!currentUser || location.hash === '#private';
+}
+window.addEventListener('hashchange', renderSidebar);
+
 function renderPrivateAuth() {
+  document.getElementById('private-section').classList.toggle('hidden', !privateAreaVisible());
   const box = document.getElementById('private-auth');
   if (!currentUser) {
     box.innerHTML = `
-      <div class="private-hint">Google 로그인하면 나만 보고 쓸 수 있는 칸반을 만들 수 있어요.</div>
+      <div class="private-hint">허용된 계정으로만 로그인할 수 있어요.</div>
       <button class="btn-login" id="btn-login">Google로 로그인</button>
     `;
     box.querySelector('#btn-login').addEventListener('click', login);
@@ -1521,7 +1530,9 @@ auth.onAuthStateChanged(user => {
       renderSidebar();
     }, err => {
       console.error('private 칸반 읽기 실패:', err);
-      alert('Private 칸반을 불러오지 못했어요. Firebase 보안 규칙을 확인해 주세요.\n' + err.message);
+      // 보안 규칙에서 허용하지 않은 계정이면 바로 로그아웃
+      alert('이 계정은 private 칸반을 사용할 수 없어요.');
+      auth.signOut();
     });
   }
   renderSidebar();
